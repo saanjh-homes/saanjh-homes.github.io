@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+@theme {
+  --color-slate: #2a3340;
+  --color-deep: #1d242e;
+  --color-line: #46546a;
+  --color-mist: #c9cfd9;
+  --color-lamp: #ffc27a;
+  --color-stone: #e8e5de;
+  --color-ink: #26303c;
+  --font-display: var(--font-forum), "Times New Roman", serif;
+  --font-sans: var(--font-hanken), "Helvetica Neue", Arial, sans-serif;
+  --ease-soft: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --breakpoint-xs: 26rem;
+}
+
+/* sections over the living scene: words stand left of the tower on wide screens, below it on phones and upright tablets */
+@custom-variant wide (@media (min-width: 640px) and (min-aspect-ratio: 11/10));
+@custom-variant narrow (@media not all and (min-width: 640px) and (min-aspect-ratio: 11/10));
+@custom-variant tall (@media (min-width: 900px) and (min-aspect-ratio: 11/10) and (min-height: 700px));
+/* only without JavaScript */
+@custom-variant plain (html:not(.js) &);
+/* a phone held sideways */
+@custom-variant short (@media (min-width: 640px) and (min-aspect-ratio: 11/10) and (max-height: 520px));
+
+@layer base {
+  :root { color-scheme: dark; }
+  html { background: var(--color-slate); font-size: clamp(100%, 0.55vw + 0.5rem, 125%); -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--color-slate);
+    color: var(--color-stone);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    overflow-x: clip;
+  }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 400; line-height: 1.02; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-lamp); outline-offset: 4px; }
+  ::selection { background: var(--color-lamp); color: var(--color-ink); }
+  a, button { -webkit-tap-highlight-color: transparent; }
+}
+
+@utility shell { padding-inline: clamp(1.25rem, 5vw, 4.5rem); }
+@utility h-screen-s { height: 100vh; height: 100svh; }
+@utility min-h-screen-s { min-height: 100vh; min-height: 100svh; }
+
+@layer components {
+  /* underline that draws itself again on hover */
+  .link {
+    position: relative; display: inline-flex; align-items: center; min-height: 44px;
+    background: none; color: inherit;
+  }
+  .link::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 7px; height: 1px; background: currentColor;
+    transform-origin: right; transition: transform 0.55s var(--ease-soft);
+  }
+  @media (hover: hover) {
+    .link:hover::after { animation: redraw 0.9s var(--ease-soft); }
+  }
+  /* in the menu the line only shows for the open page and on hover */
+  .nav-link::after { transform: scaleX(0); }
+  .nav-link[aria-current]::after { transform: scaleX(1); }
+  @media (hover: hover) { .nav-link:hover::after { animation: none; transform: scaleX(1); transform-origin: left; } }
+  .cta {
+    position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px;
+    padding-inline: 26px; border-radius: 999px; background: var(--color-lamp); color: var(--color-ink);
+    font-weight: 600; overflow: hidden; isolation: isolate;
+  }
+  .cta::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; background: #ffd9a8;
+    transform: scaleY(0); transform-origin: bottom; transition: transform 0.5s var(--ease-soft);
+  }
+  @media (hover: hover) { .cta:hover::before { transform: scaleY(1); } }
+  /* a quiet button next to the main one */
+  .ghost {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding-inline: 22px; border-radius: 999px;
+    border: 1px solid color-mix(in srgb, currentColor 34%, transparent); font-weight: 600; white-space: nowrap; transition: border-color 0.5s, background-color 0.5s, color 0.5s;
+  }
+  @media (hover: hover) { .ghost:hover { border-color: currentColor; background: color-mix(in srgb, currentColor 9%, transparent); } }
+  .ghost[disabled] { opacity: 0.4; cursor: default; }
+  .step { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; transition: background-color 0.5s, color 0.5s, opacity 0.5s; }
+  @media (hover: hover) { .step:not([disabled]):hover { background: rgb(232 229 222 / 0.12); color: var(--color-lamp); } }
+  .step[disabled] { opacity: 0.35; }
+  .range { appearance: none; width: 100%; height: 44px; background: transparent; cursor: grab; }
+  .range:active { cursor: grabbing; }
+  .range::-webkit-slider-runnable-track { height: 1px; background: rgb(232 229 222 / 0.6); }
+  .range::-moz-range-track { height: 1px; background: rgb(232 229 222 / 0.6); }
+  .range::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; background: var(--color-lamp); border: 0; }
+  .range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--color-lamp); border: 0; }
+  .cta[disabled] { opacity: 0.6; cursor: progress; }
+}
+
+/* sizes of the titles. The building is the main thing on the screen, so words stay calm */
+@layer components {
+  .t-hero { font-size: clamp(2.2rem, 4.1vw, 4rem); line-height: 1.04; }
+  .t-xl { font-size: clamp(1.95rem, 3.3vw, 3.25rem); line-height: 1.06; }
+  .t-lg { font-size: clamp(1.7rem, 2.5vw, 2.5rem); line-height: 1.08; }
+  .t-md { font-size: clamp(1.35rem, 1.7vw, 1.65rem); line-height: 1.16; }
+  .lead { max-width: 44ch; color: color-mix(in srgb, currentColor 88%, transparent); }
+  @media (min-width: 768px) { .lead { font-size: 1.0625rem; } }
+
+  /* controls lie on dark glass over the 3D picture */
+  .glass { background: rgb(34 42 53 / 0.72); box-shadow: inset 0 0 0 1px rgb(232 229 222 / 0.12), 0 14px 40px -18px rgb(10 14 20 / 0.7); }
+  .glass-deep { background: rgb(29 36 46 / 0.985); }
+  @media (pointer: fine) {
+    .glass { background: rgb(34 42 53 / 0.58); backdrop-filter: blur(16px) saturate(1.25); }
+    .glass-deep { background: rgb(29 36 46 / 0.8); backdrop-filter: blur(26px) saturate(1.3); }
+  }
+  .chip { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(232 229 222 / 0.16); transition: background-color 0.5s, box-shadow 0.5s, color 0.5s, transform 0.6s var(--ease-soft); }
+  @media (hover: hover) { :hover > .chip:not(.chip-on) { box-shadow: inset 0 0 0 1px rgb(232 229 222 / 0.55); transform: translateY(-2px); } }
+  .chip-on { color: var(--color-lamp); background: radial-gradient(circle at 50% 30%, rgb(255 194 122 / 0.3), rgb(255 194 122 / 0.08) 70%); box-shadow: inset 0 0 0 1px rgb(255 194 122 / 0.75), 0 0 22px -4px rgb(255 194 122 / 0.45); }
+}
+/* the sun on its way, and the moon it turns into */
+.orb { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 40% 36%, #fff1dc, #ffc27a 58%, #f0a354); box-shadow: 0 0 0 5px rgb(255 194 122 / 0.16), 0 0 26px 4px rgb(255 194 122 / 0.55); }
+.orb-moon { background: radial-gradient(circle at 66% 36%, #f3f5f9, #c9cfd9 55%, #8c9bb3); box-shadow: 0 0 0 5px rgb(201 207 217 / 0.12), 0 0 22px 2px rgb(201 207 217 / 0.35); }
+
+/* weather pictures: one small, slow movement each */
+.wx > * { transform-box: view-box; transform-origin: 50% 50%; }
+.wx-live .wx-turn { animation: wx-turn 18s linear infinite; }
+.wx-live .wx-sway { animation: wx-sway 5s ease-in-out infinite alternate; }
+.wx-live .wx-up { animation: wx-rise 3.6s ease-in-out infinite alternate; }
+.wx-live .wx-down { animation: wx-rise 3.6s ease-in-out infinite alternate-reverse; }
+.wx-live .wx-drift, .wx-live .wx-slide { animation: wx-drift 4.4s ease-in-out infinite alternate; }
+.wx-live .wx-back { animation-direction: alternate-reverse; }
+.wx-live .wx-fall { animation: wx-fall 1.15s linear infinite; }
+.wx-live .wx-bolt { animation: wx-bolt 3.4s linear infinite; }
+@keyframes wx-turn { to { transform: rotate(360deg); } }
+@keyframes wx-sway { from { transform: rotate(-9deg); } to { transform: rotate(7deg); } }
+@keyframes wx-rise { from { transform: translateY(1.1px); } to { transform: translateY(-0.6px); } }
+@keyframes wx-drift { from { transform: translateX(-1.1px); } to { transform: translateX(1.1px); } }
+@keyframes wx-fall { 0% { transform: translate(0.6px, -1.8px); opacity: 0; } 35% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(-0.6px, 1.8px); opacity: 0; } }
+@keyframes wx-bolt { 0%, 58%, 66%, 100% { opacity: 1; } 61%, 70% { opacity: 0.15; } }
+
+/* the same for bright pictures that should keep their colours: only the corner with the words gets darker */
+.scrim-corner { position: absolute; inset: auto 0 0 0; height: 70%; pointer-events: none; background: radial-gradient(56% 88% at 0% 100%, rgb(24 29 38 / 0.72), rgb(24 29 38 / 0.36) 52%, transparent 82%), linear-gradient(to top, rgb(24 29 38 / 0.62), rgb(24 29 38 / 0.2) 17%, transparent 34%); }
+@media (max-aspect-ratio: 1/1) { .scrim-corner { height: 58%; background: linear-gradient(to top, rgb(24 29 38 / 0.8), rgb(24 29 38 / 0.5) 48%, transparent); } }
+/* a slide comes in behind a wide soft edge that moves over the screen */
+.slide[data-sweep] { mask-image: linear-gradient(var(--side), #000 calc(var(--sweep) * 170% - 70%), transparent calc(var(--sweep) * 170%)); }
+
+.word { will-change: transform, filter; }
+/* a row of choices: a thin line under the one that is on */
+/* a soft shade under words that lie on a picture: strongest where the words are */
+.scrim { position: absolute; inset: auto 0 0 0; height: 62%; pointer-events: none; background: radial-gradient(72% 104% at 0% 100%, rgb(24 29 38 / 0.74), rgb(24 29 38 / 0.42) 45%, transparent 76%), linear-gradient(to top, rgb(24 29 38 / 0.84), rgb(24 29 38 / 0.22) 46%, transparent); }
+/* one more behind the title of the view from above: in the morning the white terrace lies right behind the words */
+.scrim-title { position: absolute; left: 0; bottom: 0; width: min(900px, 100%); height: min(460px, 70%); pointer-events: none; background: radial-gradient(62% 46% at 26% 48%, rgb(24 29 38 / 0.58), rgb(24 29 38 / 0.44) 48%, rgb(24 29 38 / 0.16) 76%, transparent); }
+.pick { position: relative; min-height: 44px; padding-inline: 2px; white-space: nowrap; color: var(--color-mist); transition: color 0.3s; }
+.pick::after { content: ""; position: absolute; left: 0; right: 0; bottom: 8px; height: 1px; background: var(--color-lamp); transform: scaleX(0); transform-origin: left; transition: transform 0.5s var(--ease-soft); }
+.pick[aria-pressed="true"] { color: var(--color-lamp); }
+.pick[aria-pressed="true"]::after { transform: scaleX(1); }
+@media (hover: hover) { .pick:hover { color: var(--color-stone); } .pick[aria-pressed="true"]:hover { color: var(--color-lamp); } }
+
+.swap { animation: swap 0.7s var(--ease-soft); }
+@keyframes swap { from { opacity: 0; transform: translateY(14px); } }
+
+@keyframes redraw {
+  0% { transform: scaleX(1); transform-origin: right; }
+  45% { transform: scaleX(0); transform-origin: right; }
+  46% { transform: scaleX(0); transform-origin: left; }
+  100% { transform: scaleX(1); transform-origin: left; }
+}
+
+/* words that GSAP brings in stay hidden until it is ready. Without JavaScript they are simply visible */
+.js [data-reveal] { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
