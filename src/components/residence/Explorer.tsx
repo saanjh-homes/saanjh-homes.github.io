@@ -3,7 +3,8 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { floorNote, homeLead } from "@/data/floors";
 import { ROOMS, placeText, planSpot, planTurned, roomPicture } from "@/data/rooms";
-import { SITE } from "@/data/site";
+import { BackToTower } from "./BackToTower";
+import { PriceButton } from "@/components/contact/PriceButton";
 import { gsap, prefersReduced, useGSAP } from "@/lib/gsap";
 import { useQuery } from "@/lib/query";
 import { homeLink, pickFloor, tour } from "@/lib/tour";
@@ -154,6 +155,7 @@ export function Explorer() {
   return (
     <section id="explorer" aria-label={`Floor ${floor}`} className="relative flex flex-col bg-slate md:h-screen-s md:min-h-[680px] md:flex-row md:overflow-hidden">
       <div ref={stage} className="relative h-[54svh] overflow-hidden bg-slate md:h-auto md:flex-1">
+        <div className="shell pointer-events-none absolute inset-x-0 top-4 z-30 flex md:top-6"><BackToTower /></div>
         <div ref={plan} className={`absolute left-1/2 top-1/2 aspect-[16/9] w-[128%] -translate-x-1/2 -translate-y-1/2 md:mt-6 md:w-[min(95%,150vh)]`}>
           <Image key={roomPicture("plan", floor).image} src={roomPicture("plan", floor).image} alt="The home with the walls cut open: one furnished home around the lifts, with a terrace on all sides" fill priority sizes="(max-width: 768px) 128vw, 78vw" />
           {ROOMS.map((r) => (
@@ -166,9 +168,9 @@ export function Explorer() {
           {ROOMS.filter((r) => wanted.includes(r.id)).map((r) => (
             <div key={r.id} data-room={r.id} aria-hidden={r.id !== open} className="invisible absolute inset-0 overflow-hidden bg-deep">
               <div className="pic absolute inset-0">
-                <Image src={roomPicture(r.id, floor).image} alt={`${r.name} on floor ${floor}`} fill quality={82} sizes="(max-width: 768px) 170vw, 80vw" className="object-cover" style={{ objectPosition: roomPicture(r.id, floor).focus }} />
+                <Image src={roomPicture(r.id, floor).image} alt={`${r.name} on floor ${floor}`} fill sizes="(max-width: 768px) 170vw, 80vw" className="object-cover" style={{ objectPosition: roomPicture(r.id, floor).focus }} />
                 {r.id === "great-room" && r.id === open && (
-                  <Image src={roomPicture("great-room-sunset", floor).image} alt={evening ? "Great Room at sunset" : ""} fill quality={82} loading="eager" sizes="(max-width: 768px) 170vw, 80vw" className={`object-cover object-[60%_50%] transition-opacity duration-[1400ms] ${evening ? "opacity-100" : "opacity-0"}`} />
+                  <Image src={roomPicture("great-room-sunset", floor).image} alt={evening ? "Great Room at sunset" : ""} fill loading="eager" sizes="(max-width: 768px) 170vw, 80vw" className={`object-cover object-[60%_50%] transition-opacity duration-[1400ms] ${evening ? "opacity-100" : "opacity-0"}`} />
                 )}
               </div>
             </div>
@@ -197,7 +199,7 @@ export function Explorer() {
         </div>
       </div>
 
-      <aside aria-label={`Rooms on floor ${floor}`} className="relative z-10 flex flex-col gap-3 bg-slate px-5 pb-8 pt-6 md:w-[344px] md:overflow-y-auto md:px-8 md:pb-5 md:pt-[96px]">
+      <aside aria-label={`Rooms on floor ${floor}`} className="relative z-10 flex flex-col gap-3 bg-slate px-5 pb-8 pt-6 md:w-[344px] md:overflow-y-auto md:px-8 md:pb-5 md:pt-8">
         {room ? (
           <>
             <div className="md:hidden" aria-live="polite">
@@ -231,7 +233,7 @@ export function Explorer() {
           ))}
         </ul>
         <div className="mt-auto flex items-center justify-between gap-3 pt-2 text-[15px]">
-          <p className="max-w-[17ch] text-lamp">{SITE.price}</p>
+          <PriceButton floor={floor} className="link text-lamp" />
           <PageLink href={`/visit?floor=${floor}`} className="link shrink-0">Book a visit</PageLink>
         </div>
       </aside>

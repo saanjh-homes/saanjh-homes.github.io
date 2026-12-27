@@ -7,7 +7,6 @@ import { Picture, dropGrids, floorBase, type Shot, strength } from "./pictures";
 import { Post } from "./post";
 import { coreCap, floorsBelow } from "./below";
 import { falling } from "./falling";
-import { NEW_LOOK } from "./finish";
 import { hasPools, homeOf, type HomeKey } from "@/data/floors";
 import { HOMES } from "./homes";
 import { lifeOutside } from "./life";
@@ -151,7 +150,7 @@ export class HomeWorld {
     this.mirrorRT = o.small ? null : new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     this.black.needsUpdate = true;
     const v = <T,>(value: T) => ({ value });
-    this.shared = { uSky: v(new THREE.Vector3()), uLamp: v(new THREE.Vector3()), uSunA: v(new THREE.Vector3()), uSunB: v(new THREE.Vector3()), uLampOn: v(1), uDir: v(new THREE.Vector3(0, 0.2, -1)), uTime: v(0), uCut: v(99), uFade: v(1), uCap: v(new THREE.Vector3(0.02, 0.026, 0.036)), uRelief: v(1), uFine: v(o.small || !NEW_LOOK ? 0 : 1), tAlb: v(null), tNor: v(null), uMirrorOn: v(0), tMirror: v(this.mirrorRT?.texture ?? this.black), uRes: v(new THREE.Vector2(1, 1)), uBreeze: v(1), uOut: v(1), uSun0: v(new THREE.Vector3()), uSun1: v(new THREE.Vector3()), uSun2: v(new THREE.Vector3()), uGainIn: v(this.gainIn), uGainOut: v(this.gainOut), uClouds: v(0), uMist: v(0), uFlash: v(0), uOver: v(new THREE.Vector3(0.7, 0.75, 0.8)), uRain: v(0), uSnow: v(0), uWetOut: v(0) };
+    this.shared = { uSky: v(new THREE.Vector3()), uLamp: v(new THREE.Vector3()), uSunA: v(new THREE.Vector3()), uSunB: v(new THREE.Vector3()), uLampOn: v(1), uDir: v(new THREE.Vector3(0, 0.2, -1)), uTime: v(0), uCut: v(99), uFade: v(1), uCap: v(new THREE.Vector3(0.02, 0.026, 0.036)), uRelief: v(1), uFine: v(o.small ? 0 : 1), tAlb: v(null), tNor: v(null), uMirrorOn: v(0), tMirror: v(this.mirrorRT?.texture ?? this.black), uRes: v(new THREE.Vector2(1, 1)), uBreeze: v(1), uOut: v(1), uSun0: v(new THREE.Vector3()), uSun1: v(new THREE.Vector3()), uSun2: v(new THREE.Vector3()), uGainIn: v(this.gainIn), uGainOut: v(this.gainOut), uClouds: v(0), uMist: v(0), uFlash: v(0), uOver: v(new THREE.Vector3(0.7, 0.75, 0.8)), uRain: v(0), uSnow: v(0), uWetOut: v(0) };
     this.makeView();
     this.life = lifeOutside(this.shared, o.small);
     this.drops = falling(this.shared, o.small);
@@ -300,6 +299,8 @@ export class HomeWorld {
       t.dispose();
     });
     this.probes.forEach((p) => p.rt.dispose());
+    Object.assign(this.post.last.uniforms.tRoomA, { value: null });
+    Object.assign(this.post.last.uniforms.tRoomB, { value: null });
     [this.shared.tAlb, this.shared.tNor].forEach((u) => {
       (u.value as THREE.Texture | null)?.dispose();
       u.value = null;
@@ -464,7 +465,7 @@ export class HomeWorld {
       const b = BOXES[room];
       const open = room === "terrace";
       const p = PROBES[room];
-      r = { tEnv: { value: this.blackCube.texture }, uEnvOn: { value: 0 }, uEnvMax: { value: this.o.small ? 5 : 6 }, uEnvMin: { value: 0 }, uBoxMin: { value: open ? new THREE.Vector3(-900, -900, -900) : new THREE.Vector3(b[0], 0, -b[3]) }, uBoxMax: { value: open ? new THREE.Vector3(900, 900, 900) : new THREE.Vector3(b[1], HEIGHT[room] ?? 3.1, -b[2]) }, uProbe: { value: new THREE.Vector3(p[0], p[2], -p[1]) } };
+      r = { tEnv: { value: this.blackCube.texture }, uEnvOn: { value: 0 }, uEnvMax: { value: this.o.small ? 5 : 6 }, uEnvMin: { value: this.o.small ? 0 : 1 }, uBoxMin: { value: open ? new THREE.Vector3(-900, -900, -900) : new THREE.Vector3(b[0], 0, -b[3]) }, uBoxMax: { value: open ? new THREE.Vector3(900, 900, 900) : new THREE.Vector3(b[1], HEIGHT[room] ?? 3.1, -b[2]) }, uProbe: { value: new THREE.Vector3(p[0], p[2], -p[1]) } };
       const min = INNER[room];
       if (min) {
         const q = Math.max(this.now.lamps, min);
@@ -480,7 +481,7 @@ export class HomeWorld {
     const u = this.uniformsFor(room, atlas);
     const v = <T,>(value: T) => ({ value });
     const mk = (vert: string, frag: string, extra: U = {}, p: Partial<THREE.ShaderMaterialParameters> = {}) => {
-      const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vert, fragmentShader: `out vec4 outColor;\n${frag.replaceAll("gl_FragColor", "outColor")}`, uniforms: { ...u, ...extra }, toneMapped: false, ...p, defines: { ...p.defines, ...(NEW_LOOK ? { FINISH: 1 } : {}) } });
+      const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vert, fragmentShader: `out vec4 outColor;\n${frag.replaceAll("gl_FragColor", "outColor")}`, uniforms: { ...u, ...extra }, toneMapped: false, ...p });
       this.own.push(m);
       return m;
     };
@@ -757,7 +758,7 @@ export class HomeWorld {
     let p = this.probes.get(k);
     if (p?.key === key) return;
     if (!p) {
-      p = { rt: new THREE.WebGLCubeRenderTarget(this.o.small ? 64 : this.roomU.get(k)?.uEnvMin.value ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), key: "" };
+      p = { rt: new THREE.WebGLCubeRenderTarget(this.o.small ? 64 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), key: "" };
       this.probes.set(k, p);
     }
     const u = this.roomU.get(k);
@@ -792,7 +793,7 @@ export class HomeWorld {
     if (!w || !h) return;
     this.w = w;
     this.h = h;
-    const pixel = Math.min(window.devicePixelRatio || 1, this.o.small ? 1.5 : 1.75) * this.part;
+    const pixel = Math.min(window.devicePixelRatio || 1, this.o.small ? 1.5 : 1.6) * this.part;
     this.renderer.setPixelRatio(pixel);
     this.renderer.setSize(w, h, false);
     const [a, b] = [Math.round(w * pixel), Math.round(h * pixel)];
@@ -936,6 +937,7 @@ export class HomeWorld {
     this.post.last.uniforms.uBloom.value = 0.1 + 0.2 * real;
     this.post.last.uniforms.uVignette.value = 0.32 * real;
     this.post.last.uniforms.uDash.value = this.dash;
+    this.getUsedTo(dt, real);
     if (!this.tower && this.all && real > 0) this.scene.add((this.tower = floorsBelow(this.shared)), (this.core = coreCap(this.shared)));
     if (this.tower && this.core) {
       this.tower.visible = this.all;
@@ -947,6 +949,15 @@ export class HomeWorld {
       this.reflections(moved);
       this.mirror();
     }
+    // the whole picture moves by less than one point, another way every time
+    const [jx, jy] = this.post.shift(!moving && home && !this.veil && moved < 0.002);
+    const calm = jx !== 0 || jy !== 0;
+    if (calm) {
+      const e = this.camera.projectionMatrix.elements;
+      e[8] += (2 * jx) / this.post.main.width;
+      e[9] += (2 * jy) / this.post.main.height;
+      this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
+    }
     this.draw(a, this.post.main);
     if (b && mix > 0.001) {
       if (!this.secondRT) this.secondRT = new THREE.WebGLRenderTarget(this.post.main.width, this.post.main.height, { type: THREE.HalfFloatType, samples: 2 });
@@ -954,15 +965,30 @@ export class HomeWorld {
       this.post.blend(this.secondRT.texture, mix);
     }
     // only the home itself: the pictures of the tower have their shadows from Blender
-    this.post.contact(this.camera, NEW_LOOK && a === "home3d" ? 0.85 * real : 0);
+    this.post.contact(this.camera, a === "home3d" ? 0.85 * real : 0);
     const sun = this.sunOnScreen();
     sun.on *= real;
-    this.post.finish(sun, this.time);
+    // falling rain and snow would melt away in a long sum
+    this.post.finish(sun, this.time, calm ? (this.sky.rain + this.sky.snow > 0.01 ? 2 : 12) : 0);
     if (this.veil > 0) {
       this.veil = Math.max(0, this.veil - dt / 1.1);
       this.post.veil(this.veil * this.veil * (3 - 2 * this.veil));
     }
     return true;
+  }
+  /** the eye needs a moment when it comes into another room */
+  private getUsedTo(dt: number, real: number) {
+    const u = this.post.last.uniforms;
+    const to = this.probes.get(this.all ? "terrace" : this.room)?.rt.texture ?? null;
+    if (!u.tRoomB.value) u.tRoomA.value = u.tRoomB.value = to ?? this.blackCube.texture;
+    else if (to && to !== u.tRoomB.value && u.uRoomMix.value >= 1) [u.tRoomA.value, u.tRoomB.value, u.uRoomMix.value] = [u.tRoomB.value, to, 0];
+    if (u.uRoomMix.value < 1) {
+      u.uRoomMix.value = Math.min(1, u.uRoomMix.value + dt / 1.4);
+      this.touch();
+    }
+    const v = this.now.view;
+    // outside and at night the light stays as it is
+    u.uEye.value = this.all ? 0 : real * (1 - this.eye) * (v[0] + v[1] + 0.35 * v[2]);
   }
   private draw(layer: Layer, to: THREE.WebGLRenderTarget) {
     const r = this.renderer;

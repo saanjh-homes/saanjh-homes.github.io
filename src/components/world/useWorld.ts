@@ -19,6 +19,8 @@ type Options = {
   onReady?: (w: World) => void;
   /** called before every picture */
   onFrame?: (w: World, dt: number) => void;
+  /** true while a section sets the light itself, for example the evening at the end of the walk */
+  ownLight?: () => boolean;
   /** is the canvas on screen at all */
   seen?: () => boolean;
 };
@@ -100,7 +102,7 @@ export function useWorld(o: Options) {
         gsap.ticker.add(frame);
         tour.set({ ready: true, moving: false, loading: 1 });
         // the real time moves on
-        clock = window.setInterval(() => tour.get().light === "auto" && looks(), 60000);
+        clock = window.setInterval(() => tour.get().light === "auto" && !opt.current.ownLight?.() && looks(), 60000);
         for (const r of opt.current.rest) {
           if (gone) return;
           await world.load(r).catch(() => undefined);

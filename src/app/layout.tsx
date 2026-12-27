@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { CurtainProvider } from "@/components/layout/Curtain";
+import { CursorTower } from "@/components/layout/CursorTower";
 import { Header } from "@/components/layout/Header";
+import { ContactDialog } from "@/components/contact/ContactDialog";
 import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { StageLayer } from "@/components/scene/Stage";
 import { SITE } from "@/data/site";
@@ -40,6 +42,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SmoothScroll>
             <main id="main">{children}</main>
           </SmoothScroll>
+          <ContactDialog />
+          <CursorTower />
         </CurtainProvider>
       </body>
     </html>

@@ -99,7 +99,7 @@ export function SkyControl({ live = false, className = "", up = "right", shows, 
             {WEATHERS.map(([k, name]) => {
               const on = k === kind;
               return (
-                <button key={k} type="button" aria-pressed={on} aria-label={name} onClick={() => pick({ weather: k })} className="sky-item group flex flex-col items-center gap-1.5 text-[12px]">
+                <button key={k} type="button" aria-pressed={on} aria-label={SHORT[k] ? `${SHORT[k]}, ${name.toLowerCase()}` : name} onClick={() => pick({ weather: k })} className="sky-item group flex flex-col items-center gap-1.5 text-[12px]">
                   <span className={`chip ${on ? "chip-on" : ""}`}><WeatherIcon kind={k} size={22} live={on} /></span>
                   <span aria-hidden="true" className={`transition-colors duration-500 ${on ? "font-semibold text-lamp" : "text-mist group-hover:text-stone"}`}>{SHORT[k] ?? name}</span>
                 </button>

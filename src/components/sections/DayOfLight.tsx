@@ -1,8 +1,8 @@
 "use client";
 import { useRef } from "react";
 import { director, ui } from "@/lib/director";
-import { ScrollSmoother, ScrollTrigger, gsap, useGSAP } from "@/lib/gsap";
-import { placeScroll } from "@/lib/scroll";
+import { gsap, useGSAP } from "@/lib/gsap";
+import { glideInto, placeScroll } from "@/lib/scroll";
 import { clock } from "@/lib/sun";
 import { SceneSection } from "@/components/scene/SceneSection";
 import { RevealText } from "@/components/ui/Reveal";
@@ -20,18 +20,9 @@ const PARTS = [
 const onWay = (p: number) => 0.045 + p * 0.91;
 const HOURS = PARTS.map((p) => ({ id: p.name, name: p.name, at: onWay(p.at) }));
 
-/** A click moves the page to the place of the scroll that shows it, so scroll and buttons never disagree. */
-export function scrollToProgress(id: string, p: number) {
-  const t = ScrollTrigger.getById(id);
-  if (!t) return;
-  const y = t.start + (t.end - t.start) * p;
-  const s = ScrollSmoother.get();
-  if (s) gsap.to(s, { scrollTop: y, duration: 1.4, ease: "power2.inOut", overwrite: true });
-  else window.scrollTo({ top: y, behavior: "smooth" });
-}
-
 export function DayOfLight() {
-  const part = ui.use((s) => (s.mode === "day" ? s.part : "Morning"));
+  // before and after its turn the section keeps its first or its last hour
+  const part = ui.use((s) => (s.mode === "day" ? s.part : director.dayProgress > 0.5 ? "Night" : "Morning"));
   const time = useRef<HTMLParagraphElement>(null);
   const now = PARTS.find((p) => p.name === part) ?? PARTS[0];
 
@@ -72,7 +63,7 @@ export function DayOfLight() {
         peak={onWay(0.2)}
         set={onWay(0.6)}
         value={() => onWay(director.dayProgress)}
-        onPick={(id) => scrollToProgress("day", PARTS.find((q) => q.name === id)!.at)}
+        onPick={(id) => glideInto("day", PARTS.find((q) => q.name === id)!.at)}
         onDrag={(x) => placeScroll("day", Math.min(1, Math.max(0, (x - 0.045) / 0.91)))}
       />
       </div>

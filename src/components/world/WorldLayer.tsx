@@ -26,6 +26,7 @@ export function WorldLayer() {
       if (s) ticks[s]?.(w, dt);
     },
     seen: () => journey.get().scene !== null,
+    ownLight: () => journey.get().scene !== null,
   });
   // a floor picked in the list: its interior moves in before the visitor reaches the walk. An open floor does that itself, during the flight
   useEffect(() => tour.subscribe(() => journey.get().scene !== "floor" && hold.world?.world.standOn(tour.get().floor)), []);

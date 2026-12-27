@@ -3,9 +3,9 @@ import Image from "next/image";
 import { useRef, useState, type CSSProperties } from "react";
 import { GROUPS } from "@/data/floors";
 import { gsap, prefersReduced, useGSAP } from "@/lib/gsap";
+import { glideInto } from "@/lib/scroll";
 import { pickFloor } from "@/lib/tour";
 import { RevealText } from "@/components/ui/Reveal";
-import { scrollToProgress } from "./DayOfLight";
 
 /** which part of the picture stays in view when the strip is narrow: the edge of the terraces */
 const FOCUS = ["74%", "72%", "78%", "88%", "72%", "78%", "76%", "44%"];
@@ -17,6 +17,8 @@ export function Terraces() {
   useGSAP(
     () => {
       if (prefersReduced()) return;
+      // the terraces stand behind their windows: they pass a little slower than the page
+      gsap.fromTo(".view", { yPercent: -5 }, { yPercent: 5, ease: "none", scrollTrigger: { trigger: ".strips", start: "top bottom", end: "bottom top", scrub: true } });
       gsap.from(".strip", { yPercent: 9, autoAlpha: 0, duration: 1.2, stagger: 0.07, ease: "power3.out", clearProps: "transform,opacity,visibility", scrollTrigger: { trigger: ".strips", start: "top 82%", once: true } });
     },
     { scope: root },
@@ -24,7 +26,7 @@ export function Terraces() {
   const see = (i: number) => {
     const floor = GROUPS[i].from + 2;
     pickFloor(floor);
-    scrollToProgress("floors", (floor - 1) / 39);
+    glideInto("floors", (floor - 1) / 39);
   };
   return (
     <section ref={root} id="terraces" aria-label="Eight kinds of terraces" className="relative bg-slate pb-16 pt-20 md:pb-24 md:pt-28">
@@ -39,7 +41,9 @@ export function Terraces() {
             <li key={g.name} style={{ flexGrow: open ? 9 : 1 }} className="strip group relative min-w-0 basis-0 overflow-hidden rounded-[22px] bg-deep transition-[flex-grow] duration-[1100ms] ease-soft max-md:aspect-[4/5] max-md:w-[74vw] max-md:shrink-0 max-md:!grow-0 max-md:basis-auto max-md:snap-start" onPointerEnter={(e) => e.pointerType === "mouse" && setOn(i)}>
               {/* the picture keeps its size while the strip opens, so nothing stretches */}
               <div className="absolute inset-y-0 left-1/2 w-full -translate-x-1/2 md:w-[max(100%,46vw)]" style={{ "--at": FOCUS[i] } as CSSProperties}>
-                <Image src={g.image} alt={`Terraces of the ${g.name}`} fill sizes="(max-width: 768px) 74vw, 60vw" className={`object-cover object-[var(--at)_50%] transition-[scale,filter] duration-[1400ms] ease-soft ${open ? "scale-100" : "md:scale-[1.06] md:brightness-[.72]"}`} />
+                <div className="view absolute inset-x-0 -inset-y-[6%]">
+                  <Image src={g.image} alt={`Terraces of the ${g.name}`} fill sizes="(max-width: 768px) 74vw, 60vw" className={`object-cover object-[var(--at)_50%] transition-[scale,filter] duration-[1400ms] ease-soft ${open ? "scale-100" : "md:scale-[1.06] md:brightness-[.72]"}`} />
+                </div>
               </div>
               <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-deep/90 via-deep/10 to-transparent" />
               <button type="button" aria-expanded={open} aria-label={`${g.name}, floors ${g.from} to ${g.to}`} onClick={() => setOn(i)} onFocus={() => setOn(i)} className="absolute inset-0 rounded-[22px] -outline-offset-4 max-md:hidden" />

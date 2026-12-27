@@ -54,7 +54,7 @@ export function LakeRooms() {
     <section ref={root} aria-label="Great room and balcony" className="h-screen-s relative overflow-hidden bg-deep">
       {SHOW.map((r, k) => (
         <div key={r.id} className="room absolute inset-0 overflow-hidden" style={k ? { clipPath: "inset(0 0 0 100%)" } : undefined}>
-          <Image src={roomPicture(r.id, floor).image} alt={r.alt} fill sizes="100vw" quality={82} className="object-cover" style={{ objectPosition: roomPicture(r.id, floor).focus }} />
+          <Image src={roomPicture(r.id, floor).image} alt={r.alt} fill sizes="100vw" className="object-cover" style={{ objectPosition: roomPicture(r.id, floor).focus }} />
         </div>
       ))}
       <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-deep/90 via-deep/45 to-transparent" />

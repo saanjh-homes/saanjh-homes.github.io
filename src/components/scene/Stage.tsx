@@ -1,14 +1,18 @@
 "use client";
 import { usePath } from "@/lib/path";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { whenAwake } from "@/lib/awake";
 import { director, loadWeather, ui } from "@/lib/director";
 import { gsap, prefersReduced } from "@/lib/gsap";
 import { journey } from "@/lib/journey";
 import { Rising } from "@/components/ui/Rising";
 import { WorldLayer } from "@/components/world/WorldLayer";
 import { Shade } from "./Shade";
+import { homeCut } from "@/webgl/camera";
 import type { LivingScene } from "@/webgl/LivingScene";
 import type { Look } from "@/webgl/looks";
+
+const isPhone = () => window.matchMedia("(max-width: 820px), (pointer: coarse)").matches && window.innerWidth < 1100;
 
 const hasWebGL = () => {
   try {
@@ -21,10 +25,18 @@ const hasWebGL = () => {
   }
 };
 
-/** Without WebGL: the finished pictures, softly cross-faded. */
-function StillPictures() {
-  const [look, setLook] = useState<Look>("sunset");
-  const [shown, setShown] = useState<Look[]>(["sunset"]);
+/** the part of the picture this screen shows, the same as in the living scene */
+const cutStyle = (el: HTMLElement | null) => {
+  const c = homeCut(el ? el.clientWidth / Math.max(1, el.clientHeight) : 16 / 9);
+  return { width: `${100 / c.w}%`, height: `${100 / c.h}%`, left: `${(-100 * c.x) / c.w}%`, top: `${(-100 * (1 - c.y - c.h)) / c.h}%` };
+};
+
+/** The finished pictures of the tower, softly cross-faded: without WebGL, and on a quiet screen until the living scene takes over. */
+function StillPictures({ onFirst }: { onFirst?: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [look, setLook] = useState<Look | null>(null);
+  const [shown, setShown] = useState<Look[]>([]);
+  const [style, setStyle] = useState<CSSProperties>();
   useEffect(() => {
     const pick = () => {
       const { looks } = director.mood();
@@ -32,14 +44,24 @@ function StillPictures() {
       setLook(best);
       setShown((s) => (s.includes(best) ? s : [...s, best]));
     };
+    const ro = new ResizeObserver(() => setStyle(cutStyle(box.current)));
+    if (box.current) ro.observe(box.current);
     pick();
     const id = window.setInterval(pick, 400);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      ro.disconnect();
+    };
   }, []);
-  return shown.map((l) => (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img key={l} src={`/scene/${l}.webp`} alt="" className={`absolute inset-0 size-full object-cover object-[52%_50%] transition-opacity duration-[1400ms] ${l === look ? "opacity-100" : "opacity-0"}`} />
-  ));
+  const size = typeof window !== "undefined" && isPhone() ? "-m" : "";
+  return (
+    <div ref={box} className="absolute inset-0 overflow-hidden">
+      {style && shown.map((l) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={l} src={`/scene/${l}${size}.webp`} alt="" onLoad={onFirst} style={style} className={`absolute max-w-none transition-opacity duration-[1400ms] ${l === look ? "opacity-100" : "opacity-0"}`} />
+      ))}
+    </div>
+  );
 }
 
 /** The homepage view behind the scrolling content. */
@@ -47,7 +69,12 @@ function Stage() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const live = useRef<LivingScene | null>(null);
-  const part = useRef(0);
+  /** how much of the scene has come, -1 = it waits for a visitor */
+  const part = useRef(-1);
+  const since = useRef(0);
+  /** nobody has moved yet: a finished picture stands in for the living one */
+  const [quiet, setQuiet] = useState(false);
+  const [pictured, setPictured] = useState(false);
   const [risen, setRisen] = useState(false);
   const ready = ui.use((s) => s.ready);
   const webgl = ui.use((s) => s.webgl);
@@ -75,7 +102,9 @@ function Stage() {
     let gone = false;
     let seen = true;
     let last = 0;
-    const small = window.matchMedia("(max-width: 820px), (pointer: coarse)").matches && window.innerWidth < 1100;
+    /** the pictures of the other hours come when the visitor starts to move */
+    let offRest: (() => void) | null = null;
+    const small = isPhone();
     const lost = () => ui.set({ webgl: false, ready: false });
 
     const frame = (time: number) => {
@@ -96,28 +125,33 @@ function Stage() {
     };
     const out = () => scene?.setPointer(0.5, 0.5, 0);
 
-    void import("@/webgl/LivingScene").then(({ LivingScene }) => {
-      if (gone) return;
-      try {
-        scene = new LivingScene({
-          canvas: el,
-          calm: ui.get().calm,
-          small,
-          onStep: (p) => (part.current = p),
-          onReady: () => {
-            ui.set({ ready: true });
-            if (!small || !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) void scene?.loadRest([...director.loadOrder()]);
-          },
-          onLost: lost,
-        });
-      } catch (e) {
-        console.error("scene:", e);
-        return lost();
-      }
-      live.current = scene;
-      director.attach(scene);
-      size();
-      gsap.ticker.add(frame);
+    since.current = performance.now();
+    const calmly = window.setTimeout(() => part.current < 0 && setQuiet(true), 1300);
+    const offStart = whenAwake(() => {
+      part.current = 0;
+      void import("@/webgl/LivingScene").then(({ LivingScene }) => {
+        if (gone) return;
+        try {
+          scene = new LivingScene({
+            canvas: el,
+            calm: ui.get().calm,
+            small,
+            onStep: (p) => (part.current = p),
+            onReady: () => {
+              ui.set({ ready: true });
+              if (!small || !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) offRest = whenAwake(() => void scene?.loadRest([...director.loadOrder()]));
+            },
+            onLost: lost,
+          });
+        } catch (e) {
+          console.error("scene:", e);
+          return lost();
+        }
+        live.current = scene;
+        director.attach(scene);
+        size();
+        gsap.ticker.add(frame);
+      });
     });
 
     const ro = new ResizeObserver(size);
@@ -137,6 +171,9 @@ function Stage() {
     window.addEventListener("pointercancel", up);
     return () => {
       gone = true;
+      window.clearTimeout(calmly);
+      offStart();
+      offRest?.();
       gsap.ticker.remove(frame);
       ro.disconnect();
       offJourney();
@@ -159,9 +196,12 @@ function Stage() {
     <div ref={box} aria-hidden="true" className="absolute inset-0 overflow-hidden bg-slate">
       {webgl ? (
         <>
+          {quiet && <div className={`absolute inset-0 transition-opacity duration-[1400ms] ${risen ? "opacity-100" : "opacity-0"}`}><StillPictures onFirst={() => setPictured(true)} /></div>}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <noscript><img src="/scene/sunset.webp" alt="" className="absolute inset-0 size-full object-cover" /></noscript>
           <canvas ref={canvas} className={`absolute inset-0 size-full transition-opacity duration-[1400ms] ${ready && risen ? "opacity-100" : "opacity-0"}`} />
           {/* the loader: the floors draw themselves exactly where the tower will stand */}
-          <Rising at="scene" progress={() => part.current} done={ready} onRisen={() => setRisen(true)} />
+          <Rising at="scene" progress={() => (part.current < 0 ? Math.min(0.8, (performance.now() - since.current) / 3000) : part.current)} done={ready || pictured} onRisen={() => setRisen(true)} />
         </>
       ) : (
         <StillPictures />

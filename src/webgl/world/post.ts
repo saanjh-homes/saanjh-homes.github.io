@@ -8,8 +8,8 @@ void main() { vec3 c = vec3(0.); float w = 0.; for (int x = -1; x <= 1; x++) for
 /** rays of the low sun: the bright sky is smeared away from the sun, only where something stands in front of it */
 const RAYS = /* glsl */ `varying vec2 vUv; uniform sampler2D t; uniform vec2 uSun; uniform float uAspect;
 void main() { vec2 d = (vUv - uSun) * .86 / 40.; vec2 p = vUv; vec3 c = vec3(0.); float k = 1., w = 0.; for (int i = 0; i < 40; i++) { p -= d; vec3 s = min(texture2D(t, clamp(p, .001, .999)).rgb, vec3(14.)); float l = dot(s, vec3(.33)); vec2 q = (p - uSun) * vec2(uAspect, 1.); c += s * smoothstep(1.1, 3.4, l) * exp(-dot(q, q) * 5.) * k; w += k; k *= .962; } gl_FragColor = vec4(c / w, 1.); }`;
-/** contact shadows: a point with something close around it gets a little less light. From the depth of the finished picture, in half size */
-const NEAR = /* glsl */ `varying vec2 vUv; uniform highp sampler2D tDepth; uniform mat4 uInv, uPro; uniform vec2 px; uniform float uSize;
+/** contact shadows: a point with something close around it gets a little less light, in close joints and wide and soft under a sofa. From the depth of the finished picture, in half size. The pattern turns with every picture (uTurn), added together it is smooth */
+const NEAR = /* glsl */ `varying vec2 vUv; uniform highp sampler2D tDepth; uniform mat4 uInv, uPro; uniform vec2 px; uniform float uSize, uTurn;
 vec3 at(vec2 u) { u = (floor(u / px) + .5) * px; vec4 p = uInv * vec4(u * 2. - 1., texture2D(tDepth, u).r * 2. - 1., 1.); return p.xyz / p.w; }
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main() {
@@ -17,24 +17,32 @@ void main() {
   if (d > .99999 || z > 45.) { gl_FragColor = vec4(1., min(z, 60.) / 60., 0., 1.); return; }
   vec3 l = p - at(c - vec2(px.x, 0.)), r = at(c + vec2(px.x, 0.)) - p, b = p - at(c - vec2(0., px.y)), t = at(c + vec2(0., px.y)) - p;
   vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(b.z) < abs(t.z) ? b : t));
-  float s = 0., a = hash(gl_FragCoord.xy) * 6.2832, R = uSize * clamp(z / 3., .6, 3.); vec2 k = vec2(uPro[0][0], uPro[1][1]) * .5 * R / z; k *= min(1., .16 / max(k.x, k.y));
-  for (int i = 0; i < 11; i++) {
-    float f = (float(i) + .5) / 11.; vec2 u = c + vec2(cos(a), sin(a)) * k * f; a += 2.39996;
+  float s = 0., a = (hash(gl_FragCoord.xy) + uTurn) * 6.2832, R = uSize * clamp(z / 3., .6, 3.); vec2 k = vec2(uPro[0][0], uPro[1][1]) * .5 * R / z; k *= min(1., .16 / max(k.x, k.y));
+  for (int i = 0; i < 16; i++) {
+    float f = pow((float(i) + fract(uTurn * 7.3 + hash(gl_FragCoord.yx + 9.))) / 16., 1.5); vec2 u = c + vec2(cos(a), sin(a)) * k * f; a += 2.39996;
     vec3 v = at(u) - p; float q = dot(v, v), e = dot(v, n) - .004 - z * .0016;
-    s += max(e, 0.) / (q + .0025) * pow(max(0., 1. - q / (R * R)), 2.) * R;
+    s += max(e, 0.) / (q + .0025) * pow(max(0., 1. - q / (R * R)), 2.) * mix(.34, R, .45) * (1. + .8 * f);
   }
   gl_FragColor = vec4(1. / (1. + s * .38), min(z, 60.) / 60., 0., 1.); }`;
 const CALM = /* glsl */ `varying vec2 vUv; uniform sampler2D t; uniform vec2 px;
 void main() { vec2 c = texture2D(t, vUv).rg; float s = 0., w = 0.; for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec2 q = texture2D(t, vUv + vec2(x, y) * px).rg; float k = 1. / (1. + abs(q.y - c.y) * 60. / (.02 + c.y * 1.2)); s += q.x * k; w += k; } gl_FragColor = vec4(s / w, c.y, 0., 1.); }`;
-const LAST = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tBloom, tRays, tNear; uniform float uNear, uExposure, uBloom, uRays, uGrain, uTime, uVignette, uFadeIn, uDash; uniform vec2 uRes;
+const LAST = /* glsl */ `varying vec2 vUv; varying float vEye; uniform sampler2D t, tBloom, tRays, tNear; uniform float uNear, uExposure, uBloom, uRays, uGrain, uTime, uVignette, uFadeIn, uDash; uniform vec2 uRes;
 const mat3 TO2020 = mat3(.6274, .0691, .0164, .3293, .9195, .0880, .0433, .0113, .8956), FROM2020 = mat3(1.6605, -.1246, -.0182, -.5876, 1.1329, -.1006, -.0728, -.0083, 1.1187);
 const mat3 INSET = mat3(.856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859), OUTSET = mat3(1.1271005818144368, -.1413297634984383, -.14132976349843826, -.11060664309660323, 1.157823702216272, -.11060664309660294, -.016493938717834573, -.016493938717834257, 1.2519364065950405);
 vec3 curve(vec3 x) { vec3 a = x * x, b = a * a; return 15.5 * b * a - 40.14 * b * x + 31.96 * b - 6.868 * a * x + .4298 * a + .1191 * x - .00232; }
 /* the same picture look as in Blender: AgX with medium high contrast */
 vec3 agx(vec3 c) { c = INSET * (TO2020 * max(c, 0.)); c = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0., 1.); c = clamp((c - .606) * 1.17 + .606, 0., 1.); c = OUTSET * curve(c); return clamp(FROM2020 * pow(max(c, 0.), vec3(2.2)), 0., 1.); }
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-void main() { vec3 c = texture2D(t, vUv).rgb; if (uDash > .004) { vec2 v = (vUv - .5) * uDash * .085; float j = hash(gl_FragCoord.xy + fract(uTime) * 31.); for (int i = 1; i < 10; i++) c += texture2D(t, vUv - v * (float(i) + j) / 10.).rgb; c /= 10.; } if (uNear > .004) { float o = mix(1., texture2D(tNear, vUv).r, uNear * clamp(texture2D(t, vUv).a, 0., 1.)); c *= vec3(pow(o, .9), o, pow(o, 1.1)); } c += texture2D(tBloom, vUv).rgb * uBloom + texture2D(tRays, vUv).rgb * uRays; vec2 q = vUv - .5; c *= 1. - uVignette * smoothstep(.25, .95, dot(q, q) * 2.); c = agx(c * uExposure * uFadeIn);
+void main() { vec3 c = texture2D(t, vUv).rgb; if (uDash > .004) { vec2 v = (vUv - .5) * uDash * .085; float j = hash(gl_FragCoord.xy + fract(uTime) * 31.); for (int i = 1; i < 10; i++) c += texture2D(t, vUv - v * (float(i) + j) / 10.).rgb; c /= 10.; } if (uNear > .004) { float o = mix(1., texture2D(tNear, vUv).r, uNear * clamp(texture2D(t, vUv).a, 0., 1.)); c *= vec3(pow(o, .9), o, pow(o, 1.1)); } c += texture2D(tBloom, vUv).rgb * uBloom + texture2D(tRays, vUv).rgb * uRays; vec2 q = vUv - .5; c *= 1. - uVignette * smoothstep(.25, .95, dot(q, q) * 2.); c = agx(c * uExposure * uFadeIn * vEye);
   vec3 s = mix(c * 12.92, 1.055 * pow(max(c, 1e-6), vec3(1. / 2.4)) - .055, step(.0031308, c)); s += (hash(gl_FragCoord.xy + fract(uTime) * 91.) - .5) * uGrain; gl_FragColor = vec4(s, 1.); }`;
+
+/** the eye gets used to a room: a dark kitchen is seen brighter, a white room by the window calmer. Read from the reflection picture of the room, so nothing has to come back from the graphics chip */
+const LAST_VERT = /* glsl */ `varying vec2 vUv; varying float vEye; uniform samplerCube tRoomA, tRoomB; uniform float uRoomMix, uEye;
+float mean(samplerCube t) { vec3 s = vec3(0.); for (int i = 0; i < 3; i++) for (int k = -1; k <= 1; k += 2) { vec3 d = vec3(0.); d[i] = float(k); s += min(textureLod(t, d, 9.).rgb, vec3(4.)) * (i == 1 ? .6 : 1.2); } return dot(s / 6., vec3(.3, .55, .15)); }
+void main() { vUv = uv; float a = mix(mean(tRoomA), mean(tRoomB), uRoomMix); vEye = a < 1e-4 ? 1. : mix(1., clamp(pow(.34 / a, .42), .86, 1.75), uEye); gl_Position = vec4(position.xy, 0., 1.); }`;
+/** adds a picture to the sum. The lake far away keeps its glitter: there the sum is short */
+const GATHER = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tNear; uniform vec2 px; uniform float uMix, uFar;
+void main() { float z = 1.; for (int x = -1; x <= 1; x += 2) for (int y = -1; y <= 1; y += 2) z = min(z, texture2D(tNear, vUv + vec2(x, y) * px * 3.).g); gl_FragColor = vec4(texture2D(t, vUv).rgb, max(uMix, uFar * step(.98, z))); }`;
 
 /** Everything after the 3D picture: glow around lamps, rays of the sun, exposure and film look. */
 export class Post {
@@ -54,6 +62,11 @@ export class Post {
   private readonly rayMat: THREE.ShaderMaterial;
   readonly last: THREE.ShaderMaterial;
   private readonly over: THREE.ShaderMaterial;
+  private readonly add: THREE.ShaderMaterial;
+  /** while the visitor stands still, many slightly shifted pictures are added together: thin lines get clean, shadows soft */
+  private sum: THREE.WebGLRenderTarget | null = null;
+  private fresh: THREE.WebGLRenderTarget | null = null;
+  private count = 0;
   /** the last finished picture, for a soft change to the next one */
   private held: THREE.WebGLRenderTarget | null = null;
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly high: boolean) {
@@ -70,9 +83,12 @@ export class Post {
     this.down = m(DOWN, { t: null, px: new THREE.Vector2(), uFirst: 1 });
     this.up = m(UP, { t: null, tBase: null, px: new THREE.Vector2(), uAmt: 1 });
     this.rayMat = m(RAYS, { t: null, uSun: new THREE.Vector2(), uAspect: 1.6 });
-    this.near = m(NEAR, { tDepth: null, uInv: new THREE.Matrix4(), uPro: new THREE.Matrix4(), px: new THREE.Vector2(), uSize: 0.34 });
+    this.near = m(NEAR, { tDepth: null, uInv: new THREE.Matrix4(), uPro: new THREE.Matrix4(), px: new THREE.Vector2(), uSize: 0.75, uTurn: 0 });
     this.calm = m(CALM, { t: null, px: new THREE.Vector2() });
-    this.last = m(LAST, { tNear: null, uNear: 0, t: null, tBloom: null, tRays: null, uExposure: 1, uBloom: 0.5, uRays: 0, uGrain: 0.014, uTime: 0, uVignette: 0.32, uFadeIn: 1, uDash: 0, uRes: new THREE.Vector2() });
+    this.last = m(LAST, { tNear: null, uNear: 0, t: null, tBloom: null, tRays: null, uExposure: 1, uBloom: 0.5, uRays: 0, uGrain: 0.014, uTime: 0, uVignette: 0.32, uFadeIn: 1, uDash: 0, uRes: new THREE.Vector2(), tRoomA: null, tRoomB: null, uRoomMix: 0, uEye: 0 });
+    this.last.vertexShader = LAST_VERT;
+    this.add = m(GATHER, { t: null, tNear: null, px: new THREE.Vector2(), uMix: 1, uFar: 0.6 });
+    this.add.transparent = true;
     this.over = m("varying vec2 vUv; uniform sampler2D t; uniform float uMix; void main() { gl_FragColor = vec4(texture2D(t, vUv).rgb, uMix); }", { t: null, uMix: 0 });
     this.over.transparent = true;
     this.scene.add(this.quad);
@@ -89,6 +105,9 @@ export class Post {
     this.rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
     this.close?.forEach((c) => c.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)));
     this.held?.setSize(w, h);
+    this.sum?.setSize(w, h);
+    this.fresh?.setSize(w, h);
+    this.count = 0;
     (this.last.uniforms.uRes.value as THREE.Vector2).set(w, h);
   }
   /** keeps the picture that is on screen now */
@@ -118,6 +137,42 @@ export class Post {
     this.pass(this.over, to);
     this.renderer.autoClear = auto;
   }
+  /** where the next picture is shifted to, in parts of a point (-0.5 to 0.5). Nothing while the visitor moves */
+  shift(still: boolean): [number, number] {
+    if (!still || !this.high) {
+      this.count = 0;
+      return [0, 0];
+    }
+    const i = (this.turn = (this.turn % 32) + 1);
+    this.near.uniforms.uTurn.value = (i * 0.618034) % 1;
+    const halton = (n: number, base: number) => {
+      let [f, r] = [1, 0];
+      for (; n > 0; n = Math.floor(n / base)) r += (f /= base) * (n % base);
+      return r;
+    };
+    return [halton(i, 2) - 0.5, halton(i, 3) - 0.5];
+  }
+  private turn = 0;
+  /** adds this picture to the ones before it and shows the sum */
+  private gather(longest: number) {
+    const o = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+    const { width: w, height: h } = this.main;
+    if (!this.sum || !this.fresh) {
+      this.sum = new THREE.WebGLRenderTarget(w, h, o);
+      this.fresh = new THREE.WebGLRenderTarget(w, h, o);
+    }
+    this.count = Math.min(longest, this.count + 1);
+    this.pass(this.last, this.fresh);
+    const u = this.add.uniforms;
+    u.t.value = this.fresh.texture;
+    u.tNear.value = this.last.uniforms.tNear.value;
+    u.px.value.set(1 / w, 1 / h);
+    u.uMix.value = 1 / this.count;
+    this.renderer.autoClear = false;
+    this.pass(this.add, this.sum);
+    this.renderer.autoClear = true;
+    this.lay(this.sum.texture, 1, null);
+  }
   /** contact shadows for this picture, 0 = none */
   contact(cam: THREE.PerspectiveCamera, amount: number) {
     const l = this.last.uniforms;
@@ -135,7 +190,8 @@ export class Post {
     this.pass(this.calm, b);
     l.tNear.value = b.texture;
   }
-  finish(sun: { x: number; y: number; on: number }, time: number, out: THREE.WebGLRenderTarget | null = null) {
+  /** @param longest how many pictures are added together, 0 = none */
+  finish(sun: { x: number; y: number; on: number }, time: number, longest = 0) {
     const d = this.down.uniforms;
     this.chain.forEach((c, i) => {
       const src = i ? this.chain[i - 1] : this.main;
@@ -167,14 +223,17 @@ export class Post {
     l.tRays.value = this.rays.texture;
     l.uRays.value = rays ? sun.on : 0;
     l.uTime.value = time;
-    this.pass(this.last, out);
+    if (longest > 1) this.gather(longest);
+    else this.pass(this.last, null);
   }
   dispose() {
     [this.main, this.rays, ...this.chain, ...this.ups].forEach((t) => t.dispose());
     this.held?.dispose();
+    this.sum?.dispose();
+    this.fresh?.dispose();
     this.main.depthTexture?.dispose();
     this.close?.forEach((c) => c.dispose());
-    [this.near, this.calm, this.down, this.up, this.rayMat, this.last, this.over].forEach((m) => m.dispose());
+    [this.near, this.calm, this.down, this.up, this.rayMat, this.last, this.over, this.add].forEach((m) => m.dispose());
     this.quad.geometry.dispose();
   }
 }

@@ -1,5 +1,4 @@
 import type { Weights } from "@/webgl/looks";
-import { NEW_LOOK } from "./finish";
 
 /** The five lights that were calculated in Blender: three suns, the open sky and all lamps. Every hour is a mix of them. */
 export type WorldLight = {
@@ -20,8 +19,8 @@ export type WorldLight = {
 type Key = { sun: number; tone: [number, number, number]; sky: [number, number, number]; lamps: number; exposure: number; view: [number, number, number, number]; az: number; el: number; in: [number, number, number]; out: [number, number, number]; vg: number };
 
 const KEYS: Record<"morning" | "afternoon" | "sunset" | "blue" | "night", Key> = {
-  morning: { sun: 5.2, tone: [1, 0.8, 0.58], sky: [0.78, 0.86, 1.02], lamps: 0.1, exposure: 1, view: [1, 0, 0, 0], az: 232, el: 15, in: [19, 1.5, 1.9], out: [1.5, 1, 1], vg: 1.5 },
-  afternoon: { sun: 6.4, tone: [1, 0.93, 0.82], sky: NEW_LOOK ? [1.14, 1.14, 1.2] : [1.1, 1.15, 1.25], lamps: NEW_LOOK ? 0.09 : 0.05, exposure: 1, view: [0, 1, 0, 0], az: 128, el: 26, in: NEW_LOOK ? [19.5, 1.6, 1.9] : [17, 1.5, 1.9], out: [1.3, 1, .9], vg: 1.25 },
+  morning: { sun: 5.2, tone: [1, 0.8, 0.58], sky: [0.78, 0.86, 1.02], lamps: 0.24, exposure: 1, view: [1, 0, 0, 0], az: 232, el: 15, in: [19, 1.5, 1.9], out: [1.5, 1, 1], vg: 1.5 },
+  afternoon: { sun: 6.4, tone: [1, 0.93, 0.82], sky: [1.14, 1.14, 1.2], lamps: 0.3, exposure: 1, view: [0, 1, 0, 0], az: 128, el: 26, in: [19.5, 1.6, 1.9], out: [1.3, 1, .9], vg: 1.25 },
   sunset: { sun: 4.6, tone: [1, 0.56, 0.27], sky: [0.62, 0.5, 0.58], lamps: 0.42, exposure: 1, view: [0, 0, 1, 0], az: 104, el: 6.5, in: [16, 1.9, 1.5], out: [1.5, 1.2, 1.0], vg: 1.08 },
   blue: { sun: 0, tone: [1, 0.56, 0.27], sky: [0.09, 0.13, 0.26], lamps: 0.85, exposure: 1, view: [0, 0, 0.12, 0.88], az: 100, el: 1, in: [17, 1.45, 2], out: [1.8, 1.2, 1], vg: 1.5 },
   night: { sun: 0, tone: [1, 0.56, 0.27], sky: [0.012, 0.018, 0.036], lamps: 1, exposure: 1, view: [0, 0, 0, 1], az: 43, el: 30, in: [17, 1.4, 2], out: [2, 1.2, 1], vg: 1.6 },

@@ -1,7 +1,7 @@
 export type PlaceId = "parking" | "garden" | "planted" | "pool";
 export type Place = { id: PlaceId; name: string; /** name on small screens */ short: string; text: string; /** what the picture shows, for people who do not see it */ alt: string; /** a short film without sound, wide and upright */ film?: { wide: string; tall: string }; link?: { href: string; label: string } };
 
-/** The pictures are taken from the model of the building itself, all in the same evening light: /img/grounds/{id}.webp and {id}-tall.webp */
+/** The pictures are taken from the model of the building itself, all in the same evening light: /img/grounds/{id} and {id}-tall */
 export const PLACES: Place[] = [
   { id: "parking", name: "Parking", short: "Parking", text: "Guests stop in front of the fountain. The residents' cars wait on lit stone bays.", alt: "Five cars on lit stone bays in front of the tower at dusk, with the fountain behind them", link: { href: "/cars", label: "Look at the five cars" } },
   { id: "garden", name: "Garden", short: "Garden", text: "Water falls through a bronze ring nine metres high, in the middle of the arrival court.", alt: "A curtain of water falls through a tall bronze ring into a round pool in the garden, the tower behind it", film: { wide: "/video/garden.mp4", tall: "/video/garden-tall.mp4" } },

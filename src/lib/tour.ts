@@ -34,13 +34,6 @@ export const pickFloor = (floor: number) => tour.set({ floor: Math.min(40, Math.
 /** the way into the home of the chosen floor */
 export const homeLink = (room?: string, floor = tour.get().floor) => `/residence?floor=${floor}${room ? `&room=${room}` : ""}`;
 
-export const LIGHTS: [LightMode, string][] = [
-  ["auto", "Your time"],
-  ["morning", "Morning"],
-  ["afternoon", "Afternoon"],
-  ["evening", "Evening"],
-  ["night", "Night"],
-];
 export const WEATHERS: [Kind, string][] = [
   ["clear", "Clear"],
   ["cloudy", "Cloudy"],
@@ -60,7 +53,6 @@ const SKY: Record<Kind, Sky> = {
   snow: { clouds: 0.94, rain: 0, snow: 1, fog: 0.5, bolt: 0 },
   fog: { clouds: 0.9, rain: 0, snow: 0, fog: 1, bolt: 0 },
 };
-export const CLEAR_SKY = SKY.clear;
 export const tourSky = (w = tour.get().weather): Sky => SKY[w === "auto" ? "clear" : w];
 
 const only = (k: keyof Weights): Weights => ({ morning: 0, afternoon: 0, sunset: 0, blue: 0, night: 0, rain: 0, storm: 0, snow: 0, [k]: 1 });

@@ -3,7 +3,7 @@ import { getImageProps } from "next/image";
 import { useRef, useState } from "react";
 import { PLACES, type Place } from "@/data/places";
 import { ScrollTrigger, gsap, prefersReduced, useGSAP } from "@/lib/gsap";
-import { holdScroll, onTrip, placeScroll } from "@/lib/scroll";
+import { aim, holdScroll, onTrip, placeScroll } from "@/lib/scroll";
 import { PageLink } from "@/components/layout/Curtain";
 import { Film } from "@/components/ui/Film";
 import { Words } from "@/components/ui/Reveal";
@@ -19,9 +19,9 @@ const REST = 0.3;
 /** One picture for wide screens and one for upright ones. The browser loads only the one it needs. */
 function Shot({ place }: { place: Place }) {
   // the picture covers the screen, so on a narrow window its height counts and not its width
-  const common = { alt: place.alt, quality: 82 };
-  const wide = getImageProps({ ...common, src: `/img/grounds/${place.id}.webp`, width: 2880, height: 1620, sizes: "max(100vw, 178vh)" }).props;
-  const tall = getImageProps({ ...common, src: `/img/grounds/${place.id}-tall.webp`, width: 1440, height: 2400, sizes: "max(100vw, 60vh)" }).props;
+  const common = { alt: place.alt };
+  const wide = getImageProps({ ...common, src: `/img/grounds/${place.id}`, width: 2880, height: 1620, sizes: "max(100vw, 178vh)" }).props;
+  const tall = getImageProps({ ...common, src: `/img/grounds/${place.id}-tall`, width: 1440, height: 2400, sizes: "max(100vw, 60vh)" }).props;
   return (
     <picture>
       <source media="(max-aspect-ratio: 4/5)" srcSet={tall.srcSet} sizes={tall.sizes} />
@@ -109,10 +109,10 @@ export function Places() {
         // it waits well inside the next slide: a very quick finger must not slip over the end between two pictures
         const last = (seen + 1.35) / N;
         const stop = t.start + (t.end - t.start) * last;
-        // window.scrollY is where the page is going. Held there, it comes to a soft stop and never has to be put back
-        if (seen < N - 1 && t.direction > 0 && Math.max(t.scroll(), window.scrollY) > stop + 1) {
+        // aim() is where the page is going. Held there, it comes to a soft stop and never has to be put back
+        if (seen < N - 1 && t.direction > 0 && Math.max(t.scroll(), aim()) > stop + 1) {
           const step = Math.max(...was.map((y) => Math.abs(t.scroll() - y)));
-          if (onTrip() || (performance.now() > swing && (step > window.innerHeight * 1.5 || window.scrollY > t.end + window.innerHeight * 5))) seen = N - 1;
+          if (onTrip() || (performance.now() > swing && (step > window.innerHeight * 1.5 || aim() > t.end + window.innerHeight * 5))) seen = N - 1;
           else {
             p = Math.min(p, last);
             holdScroll(stop);

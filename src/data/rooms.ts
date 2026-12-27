@@ -1,21 +1,21 @@
 import { hasPools, homeOf, type HomeKey } from "./floors";
 
 /** The rooms, as they are on floor 18. The walls are the same on every floor. x and y are metres on the plan, seen from the lake side. */
-export type Room = { id: string; name: string; area: number; box: [number, number, number, number] | null; label: [number, number]; image: string; focus: string; side: "lake" | "garden" | "all"; text: string };
+export type Room = { id: string; name: string; area: number; box: [number, number, number, number] | null; label: [number, number]; focus: string; side: "lake" | "garden" | "all"; text: string };
 
 export const ROOMS: Room[] = [
-  { id: "great-room", name: "Great Room", area: 107, box: [-6.2, 8, -10.2, -2.6], label: [0.9, -4], image: "/img/rooms/great-room.webp", focus: "66% 50%", side: "lake", text: "Two seating areas and a grand piano, with the lake along the whole glass side." },
-  { id: "dining-room", name: "Dining Room", area: 64, box: [8, 18.6, -10.2, -3], label: [13.4, -9], image: "/img/rooms/dining-room.webp", focus: "66% 50%", side: "lake", text: "A walnut table for twelve, in front of the lake and the mountains." },
-  { id: "show-kitchen", name: "Show Kitchen", area: 55, box: [8, 18.6, -3, 2.2], label: [15.2, -1.9], image: "/img/rooms/show-kitchen.webp", focus: "56% 50%", side: "lake", text: "A stone island with six seats. A second kitchen for the chef is next door." },
-  { id: "master-bedroom", name: "Master Bedroom", area: 79, box: [-18.6, -6.2, -10.2, -2.8], label: [-12.2, -7.9], image: "/img/rooms/master-bedroom.webp", focus: "34% 50%", side: "lake", text: "Wake up to the lake. With its own sitting area, dressing room and bathroom." },
-  { id: "master-bathroom", name: "Master Bathroom", area: 31, box: [-18.6, -11.4, -2.8, 1.6], label: [-14.6, -0.9], image: "/img/rooms/master-bathroom.webp", focus: "48% 50%", side: "lake", text: "A tub by the window, two basins and a walk-in shower." },
-  { id: "bedroom-02", name: "Bedroom 02", area: 24, box: [-18.6, -12.4, 4.4, 10.2], label: [-15.4, 7.6], image: "/img/rooms/bedroom-02.webp", focus: "70% 50%", side: "garden", text: "Warm clay tones, with its own bathroom and wardrobe room." },
-  { id: "bedroom-03", name: "Bedroom 03", area: 31, box: [-12.4, -6.2, 5.2, 10.2], label: [-9.4, 8.6], image: "/img/rooms/bedroom-03.webp", focus: "34% 50%", side: "garden", text: "Dusk blue and charcoal, with its own bathroom." },
-  { id: "bedroom-04", name: "Bedroom 04", area: 29, box: [6.4, 12.2, 5.2, 10.2], label: [9.4, 8.4], image: "/img/rooms/bedroom-04.webp", focus: "52% 50%", side: "garden", text: "The guest suite, with its own bathroom." },
-  { id: "library", name: "Library", area: 29, box: [-6.2, -0.4, 5.2, 10.2], label: [-3.3, 6.4], image: "/img/rooms/library.webp", focus: "62% 50%", side: "garden", text: "A lit walnut book wall and a desk by the window." },
-  { id: "cinema", name: "Cinema", area: 34, box: [-0.4, 6.4, 5.2, 10.2], label: [2.6, 8.2], image: "/img/rooms/cinema.webp", focus: "62% 50%", side: "garden", text: "Eight deep seats, soft walls and a ceiling of small lights." },
-  { id: "wellness-room", name: "Wellness Room", area: 39, box: [12.2, 18.6, 2.2, 10.2], label: [15.6, 6.4], image: "/img/rooms/wellness-room.webp", focus: "50% 55%", side: "garden", text: "Space for training, a sauna and massage, next to the terrace." },
-  { id: "terrace", name: "Terrace", area: 280, box: null, label: [-1.5, -12.6], image: "/img/rooms/terrace.webp", focus: "48% 60%", side: "all", text: "Wraps the whole home. On the lake side: two chairs, a private pool and the sunset." },
+  { id: "great-room", name: "Great Room", area: 107, box: [-6.2, 8, -10.2, -2.6], label: [0.9, -4], focus: "66% 50%", side: "lake", text: "Two seating areas and a grand piano, with the lake along the whole glass side." },
+  { id: "dining-room", name: "Dining Room", area: 64, box: [8, 18.6, -10.2, -3], label: [13.4, -9], focus: "66% 50%", side: "lake", text: "A walnut table for twelve, in front of the lake and the mountains." },
+  { id: "show-kitchen", name: "Show Kitchen", area: 55, box: [8, 18.6, -3, 2.2], label: [15.2, -1.9], focus: "56% 50%", side: "lake", text: "A stone island with six seats. A second kitchen for the chef is next door." },
+  { id: "master-bedroom", name: "Master Bedroom", area: 79, box: [-18.6, -6.2, -10.2, -2.8], label: [-12.2, -7.9], focus: "34% 50%", side: "lake", text: "Wake up to the lake. With its own sitting area, dressing room and bathroom." },
+  { id: "master-bathroom", name: "Master Bathroom", area: 31, box: [-18.6, -11.4, -2.8, 1.6], label: [-14.6, -0.9], focus: "48% 50%", side: "lake", text: "A tub by the window, two basins and a walk-in shower." },
+  { id: "bedroom-02", name: "Bedroom 02", area: 24, box: [-18.6, -12.4, 4.4, 10.2], label: [-15.4, 7.6], focus: "70% 50%", side: "garden", text: "Warm clay tones, with its own bathroom and wardrobe room." },
+  { id: "bedroom-03", name: "Bedroom 03", area: 31, box: [-12.4, -6.2, 5.2, 10.2], label: [-9.4, 8.6], focus: "34% 50%", side: "garden", text: "Dusk blue and charcoal, with its own bathroom." },
+  { id: "bedroom-04", name: "Bedroom 04", area: 29, box: [6.4, 12.2, 5.2, 10.2], label: [9.4, 8.4], focus: "52% 50%", side: "garden", text: "The guest suite, with its own bathroom." },
+  { id: "library", name: "Library", area: 29, box: [-6.2, -0.4, 5.2, 10.2], label: [-3.3, 6.4], focus: "62% 50%", side: "garden", text: "A lit walnut book wall and a desk by the window." },
+  { id: "cinema", name: "Cinema", area: 34, box: [-0.4, 6.4, 5.2, 10.2], label: [2.6, 8.2], focus: "62% 50%", side: "garden", text: "Eight deep seats, soft walls and a ceiling of small lights." },
+  { id: "wellness-room", name: "Wellness Room", area: 39, box: [12.2, 18.6, 2.2, 10.2], label: [15.6, 6.4], focus: "50% 55%", side: "garden", text: "Space for training, a sauna and massage, next to the terrace." },
+  { id: "terrace", name: "Terrace", area: 280, box: null, label: [-1.5, -12.6], focus: "48% 60%", side: "all", text: "Wraps the whole home. On the lake side: two chairs, a private pool and the sunset." },
 ];
 
 const LOC = [-19.5, -47, 47];
@@ -164,12 +164,12 @@ export function placeText(id: string, floor = 18): { name: string; text: string 
   const text = OTHER[homeOf(floor)]?.[id];
   return text ? { name: plain.name, text } : plain;
 }
-/** finished pictures for visitors without 3D, from the home of this floor. "plan", "balcony" and "great-room-sunset" are pictures too */
+/** finished picture of a room, from the home of this floor. "plan", "balcony" and "great-room-sunset" are pictures too */
 export function roomPicture(id: string, floor: number): { image: string; focus: string } {
   const home = homeOf(floor);
-  if (home !== "pool") return { image: `/img/rooms/${home}/${id}.webp`, focus: "50% 50%" };
-  if (id === "balcony") return { image: "/img/places/balcony.webp", focus: "50% 50%" };
-  return { image: `/img/rooms/${id}.webp`, focus: id === "great-room-sunset" ? "60% 50%" : (ROOMS.find((r) => r.id === id)?.focus ?? "50% 50%") };
+  // the pictures of the Pool home are taken from other places in the room, so they need their own middle
+  const focus = home !== "pool" ? "50% 50%" : id === "great-room-sunset" ? "60% 50%" : (ROOMS.find((r) => r.id === id)?.focus ?? "50% 50%");
+  return { image: `/img/rooms/${home}/${id}`, focus };
 }
 /** the plan pictures of the newer homes are seen from the garden side, with the lake at the far edge */
 export const planTurned = (floor: number) => homeOf(floor) !== "pool";

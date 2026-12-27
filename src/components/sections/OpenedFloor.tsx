@@ -9,6 +9,7 @@ import { hold, journey } from "@/lib/journey";
 import { lockScroll as lock, placeScroll } from "@/lib/scroll";
 import { homeLink, pickFloor, tour, tourLooks } from "@/lib/tour";
 import { PageLink } from "@/components/layout/Curtain";
+import { PriceButton } from "@/components/contact/PriceButton";
 import { Words } from "@/components/ui/Reveal";
 import { useTick } from "@/components/world/useTick";
 import type { Pose } from "@/webgl/world/HomeWorld";
@@ -164,6 +165,7 @@ export function OpenedFloor() {
             <span aria-hidden="true" className="min-w-9 text-center font-display text-[20px] leading-none">{floor}</span>
             <button type="button" aria-label="One floor up" className="step" disabled={floor >= 40} onClick={() => change(floor + 1)}>{ARROW(false)}</button>
           </div>
+          <PriceButton floor={floor} className="link text-[15px]" />
           <button type="button" className="ghost ml-auto max-sm:ml-0" onClick={closeFloor}>Back to the tower</button>
         </div>
       </div>

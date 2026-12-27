@@ -1,16 +1,16 @@
+/** Pale chairs by a window and stone in the low sun get more light than white can show, and would glow like lamps: above `a` the light grows ever more slowly, up to a + b. */
+const CALM_PARS = /* glsl */ `
+vec3 calm(vec3 c, float a, float b) { float l = dot(c, vec3(.3, .55, .15)), x = max(l - a, 0.); return x > 0. ? c * (a + b * (1. - exp(-x / b))) / l : c; }
+`;
 /** The light of a surface: a mix of the lights calculated in Blender, read from the light sheets of its part of the home. */
-const LIGHT_PARS = /* glsl */ `
+const LIGHT_PARS = /* glsl */ `${CALM_PARS}
 uniform sampler2D tSky, tLamp, tSunA, tSunB;
 uniform vec3 uSky, uLamp, uSunA, uSunB; uniform vec4 uRange; uniform vec3 uGain;   // gain: sky, lamps, sun
 vec3 sheet(sampler2D t, vec2 u) { vec3 c = texture(t, u).rgb; return c * c * c; }
 /* the pools throw turquoise light on ceilings and frames: a touch of it is real, more looks like a mistake */
-#ifdef FINISH
 vec3 pure(vec3 c) { vec2 m = c.r * vec2(1.05, 1.1); return vec3(c.r + max(c.g - m.x, 0.) * .3, mix(min(c.gb, m), c.gb, .22)); }
-#else
-vec3 pure(vec3 c) { return c; }
-#endif
 vec3 bakedLight(vec2 u) {
-  return pure(sheet(tSky, u)) * uSky * uRange.x * uGain.x + pure(sheet(tLamp, u)) * uLamp * uRange.y * uGain.y + (pure(sheet(tSunA, u)) * uSunA * uRange.z + pure(sheet(tSunB, u)) * uSunB * uRange.w) * uGain.z;
+  return pure(sheet(tSky, u)) * uSky * uRange.x * uGain.x + pure(sheet(tLamp, u)) * uLamp * uRange.y * uGain.y + calm((pure(sheet(tSunA, u)) * uSunA * uRange.z + pure(sheet(tSunB, u)) * uSunB * uRange.w) * uGain.z, 1., .8);
 }
 `;
 
@@ -36,14 +36,10 @@ vec2 dfg(float rough, float nv) {   // Karis
 `;
 
 /** furniture: the light was calculated at every point of the shape */
-const DOTS_PARS = /* glsl */ `
+const DOTS_PARS = /* glsl */ `${CALM_PARS}
 in vec4 _la, _lb; uniform vec3 uSky, uLamp, uSun0, uSun1, uSun2, uGain;
-#ifdef FINISH
 vec3 pure(vec3 c) { vec2 m = c.r * vec2(1.05, 1.1); return vec3(c.r + max(c.g - m.x, 0.) * .3, mix(min(c.gb, m), c.gb, .22)); }
-#else
-vec3 pure(vec3 c) { return c; }
-#endif
-vec3 dotLight(vec4 col) { vec4 a = _la * _la * _la, b = _lb * _lb * _lb; float e = col.a * col.a * col.a; return pure(a.rgb) * uSky * uGain.x + pure(b.rgb) * 4. * uLamp * uGain.y + (a.a * uSun0 + b.a * uSun1 + e * uSun2) * 1.1 * uGain.z; }
+vec3 dotLight(vec4 col) { vec4 a = _la * _la * _la, b = _lb * _lb * _lb; float e = col.a * col.a * col.a; return calm(calm(pure(a.rgb) * uSky * uGain.x, .62, .5) + pure(b.rgb) * 4. * uLamp * uGain.y + (a.a * uSun0 + b.a * uSun1 + e * uSun2) * 1.1 * uGain.z, .95, .6); }
 `;
 
 export const MAIN_VERT = /* glsl */ `
@@ -81,6 +77,8 @@ float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.); return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y); }
 /* plaster made by hand: long strokes of the trowel over a fine, calm ground */
 float trowel(vec2 p) { vec2 q = mat2(.94, .34, -.34, .94) * p; return soft(q * vec2(1.1, 3.4)) * .56 + soft(mat2(.77, -.64, .64, .77) * p * vec2(3.1, 8.3) + 5.) * .29 + soft(p * 21.) * .15; }
+float hash3(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float soft3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 void main() {
   if (vP.y > uCut) discard;
   if (uFade < 1. && hash12(gl_FragCoord.xy) > uFade) discard;
@@ -119,16 +117,28 @@ void main() {
   // the relief also changes how much light a thread or a joint gets
   vec3 key = normalize(vec3(.35, .8, .45) + n * .6);
   light *= clamp(1. + 1.5 * (dot(m, key) - dot(n, key)), .35, 1.7);
+  if (uFine > .5) {
+#ifdef DOTS
+    // furniture turns away from the window: the side to the room is a little darker, as in a photo
+    float ea = dot(textureLod(tEnv, m, uEnvMax + uEnvMin - .6).rgb, vec3(.3, .55, .15)), eb = dot(textureLod(tEnv, -m, uEnvMax + uEnvMin - .6).rgb, vec3(.3, .55, .15));
+    light *= mix(1., clamp(2. * ea / (ea + eb + 1e-4), .35, 1.6), .5);
+#endif
+    if ((vLayer == 1 || vLayer == 2) && metal < .5) {
+      // cloth: loops of yarn from close by, and the nap that lies a little different everywhere
+      float px = length(fwidth(vP)), loops = vLayer == 1 ? 95. : 210., near = smoothstep(.55, .12, px * loops);
+      float nap = soft3(vP * vec3(8., 5., 8.)) * .6 + soft3(vP * 23.) * .4 - .5;
+      float yarn = near > .01 ? soft3(vP * loops) * .6 + soft3(vP * loops * 2.1 + 7.) * .4 - .5 : 0.;
+      nap *= vLayer == 1 ? .3 : 1.; alb *= 1. + nap * .24 + yarn * .55 * near; light *= 1. + yarn * .8 * near + nap * .16;
+    }
+  }
   float nv = clamp(dot(m, v), .02, 1.);
   vec3 f0 = mix(vec3(.042), alb, metal); vec2 ab = dfg(rough, nv);
   vec3 r = reflect(-v, normalize(mix(n, m, .55)));
   vec3 env = roomReflection(vP, r, rough);
-#ifdef FINISH
   // the oiled wood of the ceiling outside is not a mirror for the pool
   if (vLayer == 7) { float g = dot(env, vec3(.3, .55, .15)); env = mix(vec3(g), env, .25) * .5; }
   // dark metal frames next to a pool showed only its colour
   env = mix(env, pure(env), metal);
-#endif
   float lum = dot(light, vec3(.3, .55, .15)), el = dot(textureLod(tEnv, vec3(0., 1., 0.), uEnvMax + uEnvMin).rgb, vec3(.3, .55, .15));
   float so = clamp((lum + .15 * el) / (el * .55 + 1e-4), .12, 1.);
   // metal keeps no light of its own, so the line above takes it for a dark corner. A bronze mirror shows its room in full
@@ -236,17 +246,12 @@ precision highp float; in vec3 vP, vN; in vec2 vUv; uniform float uTime, uCut, u
 ${ENV_PARS}
 float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-#ifdef FINISH
 float web(vec2 q, float t) { float a = abs(vn(q + t) - .5), b = abs(vn(q * 1.31 - t * 1.2 + 4.) - .5); return pow(1. - min(a, b) * 2., 5.); }
 float caust(vec2 p) { float t = uTime * .3; vec2 q = p * 2.1 + vec2(vn(p * 1.3 + t), vn(p * 1.3 - t + 9.)) * 1.7; return web(q, t) * .5 + web(q * 1.9 + 3., t * 1.3) * .22 + vn(p * .9 - t * .6) * .3; }
-#else
-float caust(vec2 p) { float t = uTime * .35; vec2 q = p * 2.6 + vec2(vn(p * 1.7 + t), vn(p * 1.7 - t + 9.)) * 1.5; float a = abs(vn(q + t) - .5), b = abs(vn(q * 1.3 - t * 1.2 + 4.) - .5); return pow(1. - min(a, b) * 2., 9.); }
-#endif
 void main() {
   if (vP.y > uCut || uFade < .5) discard;
   vec3 v = normalize(cameraPosition - vP), n = normalize(vN); bool top = n.y > .5; vec2 p = top ? vP.xz : vec2(vP.x + vP.z, vP.y * 1.4);
   if (top) { float t = uTime * .8; n = normalize(vec3(vn(p * 3.1 + t) - .5 + (vn(p * 7. - t) - .5) * .5, 9., vn(p * 3.1 - t + 7.) - .5 + (vn(p * 7. + t + 3.) - .5) * .5)); }
-#ifdef FINISH
   vec3 day = (uSky * .85 + (uSunA + uSunB) * .16) * uOut, deep = vec3(.075, .30, .335); float c = caust(p);
   // from the side: light comes from above and gets lost on the way down
   float down = top ? 1. : mix(.62, 1.12, smoothstep(.1, 1.15, vP.y)); c = top ? c : c * smoothstep(-.1, 1.1, vP.y);
@@ -256,10 +261,6 @@ void main() {
     float way = 1. / max(dot(v, vec3(0., 1., 0.)), .2); col *= mix(vec3(.74, .92, .96), vec3(.30, .60, .74), clamp((way - 1.) / 3.2, 0., 1.));
     n = normalize(n + vec3(vn(p * 13. + uTime * .9) - .5, 0., vn(p * 13. - uTime * .8 + 5.) - .5) * .09 + vec3(vn(p * 1.3 + uTime * .25) - .5, 0., vn(p * 1.3 - uTime * .2 + 3.) - .5) * .11);
   }
-#else
-  vec3 day = (uSky * .85 + (uSunA + uSunB) * .16) * uOut, deep = vec3(.05, .34, .36); float c = caust(p);
-  vec3 col = deep * day * (.85 + c * .9) + vec3(.10, .62, .62) * uLampOn * (.55 + c * .75);
-#endif
   float f = .03 + .97 * pow(1. - clamp(dot(n, v), 0., 1.), 5.); vec3 r = reflect(-v, n); r.y = abs(r.y);
   col = mix(col, roomReflection(vP, r, .03), f);
   float gl = pow(max(dot(r, normalize(uDir)), 0.), 1600.); col += (uSunA + uSunB) * gl * 1.6;

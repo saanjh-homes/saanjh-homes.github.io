@@ -1,17 +1,16 @@
 "use client";
 import Image from "next/image";
 import { useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
-import { GROUPS, groupOf } from "@/data/floors";
-import { SITE } from "@/data/site";
+import { GROUPS } from "@/data/floors";
 import { director, ui } from "@/lib/director";
 import { journey } from "@/lib/journey";
 import { gsap, useGSAP } from "@/lib/gsap";
-import { placeScroll } from "@/lib/scroll";
+import { glideInto, placeScroll } from "@/lib/scroll";
 import { floorEdge, floorReader } from "@/webgl/camera";
 import { SceneSection } from "@/components/scene/SceneSection";
 import { RevealText } from "@/components/ui/Reveal";
+import { PriceButton } from "@/components/contact/PriceButton";
 import { OpenButton, OpenedFloor, openFloor } from "./OpenedFloor";
-import { scrollToProgress } from "./DayOfLight";
 
 const at = (floor: number) => (floor - 1) / 39;
 
@@ -93,15 +92,18 @@ export function ChooseFloor() {
             ))}
           </div>
           <div aria-live="polite">
-            <h3 className="t-md text-lamp">{now.name}</h3>
+            <p className="t-md text-lamp">{now.name}</p>
             <p className="mt-1 min-h-[3em]">{now.text}</p>
           </div>
-          <p className="text-[14px] text-mist">One home on each floor. {now.size}. <span className="whitespace-nowrap">{SITE.price}.</span></p>
+          <p className="text-[14px] text-mist">One home on each floor. {now.size}.</p>
           <label className="flex items-center gap-4">
             <span className="w-[74px] shrink-0 font-semibold">Floor {floor}</span>
             <input type="range" min={1} max={40} step={1} value={floor} onChange={(e) => slide(Number(e.target.value))} aria-valuetext={`Floor ${floor}, ${now.name}`} className="range" />
           </label>
-          <OpenButton floor={floor} />
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+            <OpenButton floor={floor} />
+            <PriceButton floor={floor} className="link text-[15px] narrow:mx-auto" />
+          </div>
         </div>
         <ol className="glass hidden w-[min(256px,28vw)] flex-col-reverse gap-0.5 rounded-[26px] p-2 wide:flex">
           {GROUPS.map((g, i) => {
@@ -115,7 +117,7 @@ export function ChooseFloor() {
                   onPointerLeave={() => director.setHoverFloor(0)}
                   onClick={() => {
                     director.setHoverFloor(0);
-                    scrollToProgress("floors", at(g.from + 2));
+                    glideInto("floors", at(g.from + 2));
                   }}
                   className={`group relative flex h-[min(52px,7.6vh)] w-full items-center gap-3 rounded-[18px] px-3.5 text-left text-[15px] transition-colors duration-500 short:px-3 short:text-[13px] ${on ? "bg-stone font-semibold text-ink" : "hover:bg-stone/8"}`}
                 >
@@ -138,5 +140,3 @@ export function ChooseFloor() {
     </SceneSection>
   );
 }
-
-export const groupName = (floor: number) => GROUPS[groupOf(floor)].name;

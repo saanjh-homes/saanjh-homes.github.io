@@ -12,10 +12,12 @@ type Props = {
   children: ReactNode;
   className?: string;
   onProgress: (p: number) => void;
+  /** no menu bar over this part */
+  bare?: boolean;
 };
 
 /** An open part of the page: it stays in place while the scroll moves the camera of the 3D layer behind it. */
-export function Window({ id, scene, label, pin, children, className = "", onProgress }: Props) {
+export function Window({ id, scene, label, pin, children, className = "", onProgress, bare }: Props) {
   const ref = useRef<HTMLElement>(null);
   useGSAP(() => {
     const el = ref.current;
@@ -36,7 +38,7 @@ export function Window({ id, scene, label, pin, children, className = "", onProg
     ScrollTrigger.create({ trigger: el, start: "top 420%", once: true, onEnter: () => journey.set({ wanted: true }) });
   }, []);
   return (
-    <section ref={ref} id={id} data-open-view aria-label={label} className={`h-screen-s relative overflow-hidden ${className}`}>
+    <section ref={ref} id={id} data-open-view data-bare={bare || undefined} aria-label={label} className={`h-screen-s relative overflow-hidden ${className}`}>
       {children}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[150px] bg-gradient-to-b from-deep/55 to-transparent" />
     </section>

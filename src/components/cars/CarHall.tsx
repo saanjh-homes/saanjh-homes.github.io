@@ -2,7 +2,8 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { CARS } from "@/data/cars";
-import { SITE } from "@/data/site";
+import { PriceButton } from "@/components/contact/PriceButton";
+import { whenAwake } from "@/lib/awake";
 import { gsap, prefersReduced } from "@/lib/gsap";
 import { readQuery, useQuery } from "@/lib/query";
 import { PageLink } from "@/components/layout/Curtain";
@@ -37,8 +38,10 @@ export function CarHall() {
   const bring = useCallback(async (index: number) => {
     const s = stage.current;
     if (!s) return;
-    want.current = index;
     const still = prefersReduced();
+    // the first car takes the place of its finished picture, so the hall is lit from the beginning
+    const first = want.current < 0;
+    want.current = index;
     gsap.killTweensOf(s.show, "light,panels,dolly");
     const loaded = s.load(CARS[index]);
     if (s.show.light > 0.01) await gsap.to(s.show, { light: 0, duration: still ? 0.01 : 0.38, ease: "power2.in" });
@@ -53,6 +56,7 @@ export function CarHall() {
     if (want.current !== index) return;
     s.face(START[CARS[index].id]);
     setShown(index);
+    if (first) return void Object.assign(s.show, { light: 1, panels: 0, dolly: 1 });
     gsap.fromTo(s.show, { panels: -1.5, dolly: 1.1 }, { panels: 0, dolly: 1, duration: still ? 0.01 : 2.1, ease: "power3.out" });
     gsap.to(s.show, { light: 1, duration: still ? 0.01 : 1.1, ease: "power2.out" });
   }, []);
@@ -72,7 +76,7 @@ export function CarHall() {
       before = t;
       if (mine && seen && !document.hidden) mine.frame(dt);
     };
-    void import("@/webgl/CarStage")
+    const off = whenAwake(() => void import("@/webgl/CarStage")
       .then(({ CarStage }) => {
         if (gone) return;
         mine = new CarStage({ canvas: el, small, still: prefersReduced(), onProgress: setProgress, onLost: () => setFlat(true) });
@@ -89,13 +93,14 @@ export function CarHall() {
       .catch((e) => {
         console.error("cars:", e);
         setFlat(true);
-      });
+      }));
     const ro = new ResizeObserver(() => mine?.resize(host.clientWidth, host.clientHeight));
     ro.observe(host);
     const io = new IntersectionObserver(([e]) => (seen = e.isIntersecting));
     io.observe(host);
     return () => {
       gone = true;
+      off();
       gsap.ticker.remove(frame);
       ro.disconnect();
       io.disconnect();
@@ -133,6 +138,12 @@ export function CarHall() {
   return (
     <section aria-label="Car collection" className="relative flex flex-col bg-slate md:h-screen-s md:min-h-[640px] md:overflow-hidden">
       <div ref={box} className="relative h-[56svh] overflow-hidden md:absolute md:inset-0 md:h-auto">
+        {!flat && shown < 0 && (
+          <picture>
+            <source media="(min-width: 768px)" srcSet={`/img/model/car-${car.id}-wide.avif`} />
+            <img src={`/img/model/car-${car.id}-tall.avif`} alt="" fetchPriority="high" draggable={false} className="absolute left-1/2 top-0 h-full w-auto max-w-none -translate-x-1/2" />
+          </picture>
+        )}
         {!flat && (
           <canvas
             ref={canvas}
@@ -155,9 +166,9 @@ export function CarHall() {
         ))}
         <noscript>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={car.image} alt={`${car.name} in ${car.paint} in front of the tower`} className="absolute inset-0 size-full object-cover" />
+          <img src={`${car.image}-1440.avif`} alt={`${car.name} in ${car.paint} in front of the tower`} className="absolute inset-0 size-full object-cover" />
         </noscript>
-        {!flat && shown !== i && (
+        {!flat && shown !== i && shown >= 0 && (
           <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center">
             <div className="w-44">
               <p className="text-center text-mist">Bringing the car</p>
@@ -169,7 +180,7 @@ export function CarHall() {
         <p aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-3 text-center text-mist transition-opacity duration-700 md:bottom-auto md:top-[76%] ${hint && shown === i && !picture ? "opacity-100" : "opacity-0"}`}>Drag to turn</p>
       </div>
       <div className="shell pointer-events-none relative z-10 flex flex-1 flex-col gap-7 pb-10 pt-6 md:flex-row md:items-end md:justify-between md:pb-12">
-        <div className="pointer-events-auto flex max-w-[600px] flex-col items-start gap-3 md:pointer-events-none md:gap-4 [&_a]:pointer-events-auto">
+        <div className="pointer-events-auto flex max-w-[600px] flex-col items-start gap-3 md:pointer-events-none md:gap-4 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
           <div aria-live="polite" key={car.id} className="swap flex flex-col gap-3">
             <h1 className="t-xl">{car.name}</h1>
             <p className="flex items-center gap-3">
@@ -179,8 +190,8 @@ export function CarHall() {
             <p className="lead">{car.text}</p>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-7 gap-y-2">
-            <PageLink href={`/visit?car=${car.id}`} className="cta">Ask about this car</PageLink>
-            <p className="text-[15px] text-mist">{SITE.price}</p>
+            <PriceButton car={car.id} />
+            <PageLink href={`/visit?car=${car.id}`} className="link">See it on a visit</PageLink>
           </div>
         </div>
         <div className="pointer-events-auto flex w-full flex-col gap-3 md:w-[286px]">

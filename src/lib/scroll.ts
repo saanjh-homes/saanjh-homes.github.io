@@ -1,16 +1,60 @@
 "use client";
-import { ScrollSmoother, ScrollTrigger } from "./gsap";
+import Lenis from "lenis";
+import { ScrollTrigger, gsap } from "./gsap";
+
+/**
+ * The only place that moves the page. Lenis makes the wheel and the keys soft; a phone scrolls softly by itself.
+ * The page has two places: where it is (window.scrollY) and where it is going (aim). Whoever holds the page changes only the second one.
+ */
+let lenis: Lenis | null = null;
+/** how much of the way is done in every picture. Smaller = softer */
+const SOFT = 0.085;
+
+/** starts soft scrolling. Gives back the way to stop it */
+export function startSmooth() {
+  // with a finger Lenis would come after the browser's own soft scroll: held sections shake there
+  if (ScrollTrigger.isTouch === 1) return () => undefined;
+  const l = (lenis = new Lenis({ lerp: SOFT, smoothKeyboard: true, allowNestedScroll: true }));
+  const tick = (t: number) => l.raf(t * 1000);
+  const measure = () => l.dimensions.resize();
+  l.on("scroll", ScrollTrigger.update);
+  // before everything else in the picture, so that sections and cameras read the place of this moment
+  gsap.ticker.add(tick, false, true);
+  ScrollTrigger.addEventListener("refresh", measure);
+  window.addEventListener("scroll", stay, { passive: true });
+  return () => {
+    window.removeEventListener("scroll", stay);
+    ScrollTrigger.removeEventListener("refresh", measure);
+    gsap.ticker.remove(tick);
+    l.destroy();
+    if (lenis === l) lenis = null;
+  };
+}
+/** where the page is going to */
+export const aim = () => lenis?.targetScroll ?? window.scrollY;
 
 let quiet = 0;
 /** true while the page moves its own scroll, so that the menu bar does not react to it */
 export const isQuiet = () => performance.now() - quiet < 160;
 
-/** holds the page in place, or lets it go again */
-export const lockScroll = (on: boolean) => {
-  const s = ScrollSmoother.get();
-  if (s) s.paused(on);
+/** the place where the page is held, null = free */
+let held: number | null = null;
+/** the scroll bar can still be pulled on a held page: put it back */
+const stay = () => {
+  if (held !== null && Math.abs(window.scrollY - held) > 1) window.scrollTo(0, held);
+};
+/** who holds the page: the 3D home, the menu and the contact form can do it at the same time */
+const holders = new Set<string>();
+/** holds the page in place, or lets it go again once nobody else holds it */
+export const lockScroll = (on: boolean, who = "tour") => {
+  holders[on ? "add" : "delete"](who);
+  on = holders.size > 0;
+  if (on === (held !== null)) return;
+  held = on ? window.scrollY : null;
+  if (lenis) lenis[on ? "stop" : "start"]();
   else document.documentElement.style.overflow = on ? "hidden" : "";
 };
+
 /** the page is on its way to a link: nothing may hold it before it is there */
 let trip = 0;
 export const startTrip = () => {
@@ -43,7 +87,7 @@ export function waitAt(id: string, p: number) {
   const t = ScrollTrigger.getById(id);
   if (!t) return;
   const y = Math.round(t.start + (t.end - t.start) * p);
-  if (p >= 1 || window.scrollY <= y + 1) loose = false;
+  if (p >= 1 || aim() <= y + 1) loose = false;
   else if (loose || onTrip() || performance.now() > hand) loose = true;
   else holdScroll(y);
 }
@@ -51,17 +95,24 @@ export function waitAt(id: string, p: number) {
 /** the scroll may go to y and not further. The page itself still comes to a soft stop */
 export function holdScroll(y: number) {
   quiet = performance.now();
-  window.scrollTo(0, y);
+  if (lenis) lenis.scrollTo(y, { programmatic: false, lerp: SOFT });
+  else window.scrollTo(0, y);
 }
 
 /** puts the page at y without a visible move */
 export function setScroll(y: number) {
-  const s = ScrollSmoother.get();
-  if (!s) return window.scrollTo(0, y);
-  // sent to where it already is, the smoother waits for a scroll that never comes and swallows the next link. One pixel is enough
-  const same = Math.abs(window.scrollY - y) < 1;
-  if (same && Math.abs(s.scrollTop() - y) < 1) return;
-  s.scrollTop(same ? y + 1 : y);
+  if (held !== null) held = y;
+  if (!lenis || held !== null) return window.scrollTo(0, y);
+  // stopping first forgets the way it was on, starting again reads the new place
+  lenis.stop();
+  window.scrollTo(0, y);
+  lenis.start();
+}
+
+/** goes to y in one long soft movement */
+export function glideTo(y: number, seconds = 1.4) {
+  if (lenis) lenis.scrollTo(y, { duration: seconds, easing: (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2) });
+  else window.scrollTo({ top: y, behavior: "smooth" });
 }
 
 /** puts the scroll at a part of a pinned section, 0 to 1, without a visible move. A locked page has to be let go first. */
@@ -71,3 +122,15 @@ export function placeScroll(id: string, p: number) {
   quiet = performance.now();
   setScroll(t.start + (t.end - t.start) * p);
 }
+/** the same as a soft move, for buttons. So scroll and buttons never disagree */
+export function glideInto(id: string, p: number) {
+  const t = ScrollTrigger.getById(id);
+  if (t) glideTo(t.start + (t.end - t.start) * p);
+}
+/** softly to an element of the page, below the menu */
+export function glideToPart(id: string, below = 110) {
+  const el = document.getElementById(id);
+  if (el) glideTo(el.getBoundingClientRect().top + window.scrollY - below, 1.1);
+}
+
+if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") Object.assign(window, { __page: { set: setScroll, aim } });

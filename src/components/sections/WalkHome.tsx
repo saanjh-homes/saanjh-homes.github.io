@@ -8,7 +8,6 @@ import { clock, sunTimes } from "@/lib/sun";
 import { homeLink, tour, tourLooks, tourSky } from "@/lib/tour";
 import { PageLink } from "@/components/layout/Curtain";
 import { Words } from "@/components/ui/Reveal";
-import { ICONS } from "@/components/ui/Segments";
 import { Steps } from "@/components/ui/Steps";
 import { Opening } from "@/components/world/Opening";
 import { SkyControl } from "@/components/world/SkyControl";
@@ -86,7 +85,7 @@ export function WalkHome() {
     // time of day: the visitor's own light first, then the evening
     const auto = tour.get().light === "auto";
     const dusk = auto ? Math.min(1, Math.max(0, (rig.progress - DUSK) / 0.4)) : 0;
-    const key = `${tour.get().light}${tour.get().weather}${dusk.toFixed(2)}`;
+    const key = `${tour.get().light}${tour.get().weather}${dusk.toFixed(2)}${Math.floor(Date.now() / 60000)}`;
     if (key !== lit.current) {
       lit.current = key;
       const a = tourLooks();
@@ -113,7 +112,7 @@ export function WalkHome() {
 
   if (!webgl)
     return (
-      <div className="relative bg-slate">
+      <div data-bare className="relative bg-slate">
         <LakeRooms />
         <VisitBand />
       </div>
@@ -127,13 +126,10 @@ export function WalkHome() {
     rig.leap(at);
   };
   return (
-    <Window id="walk" scene="walk" label="Great room and balcony" pin={lane} onProgress={(v) => (p.current = v)} className="text-stone">
+    <Window id="walk" scene="walk" label="Great room and balcony" pin={lane} onProgress={(v) => (p.current = v)} className="text-stone" bare>
       <div ref={root}>
         <div className="absolute inset-0" onPointerMove={(e) => e.pointerType === "mouse" && hold.world?.rig.point((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1)} onPointerLeave={() => hold.world?.rig.rest()} />
         <div aria-hidden="true" className="guide scrim" />
-        <div className="guide shell pointer-events-none absolute inset-x-0 top-[84px] flex justify-end md:top-[100px]">
-          <PageLink href={homeLink(stop)} className="glass pointer-events-auto flex min-h-11 items-center gap-2 rounded-full px-4 text-[14px] font-semibold transition-colors duration-500 hover:bg-line/70">{ICONS.close}Exit walk</PageLink>
-        </div>
         <div className="guide shell pointer-events-none absolute inset-x-0 bottom-0 flex flex-col pb-5 md:pb-8">
           <div aria-live="polite" className="max-w-[560px] md:max-w-[min(560px,46vw)]">
             <p className="text-[14px] font-semibold text-lamp">Floor {floor}</p>

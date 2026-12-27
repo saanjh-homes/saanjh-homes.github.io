@@ -11,6 +11,9 @@ import { useWorld, type World } from "@/components/world/useWorld";
 import { floorNote, homeLead, homeOf } from "@/data/floors";
 import { ROOMS, placeText } from "@/data/rooms";
 import { SITE } from "@/data/site";
+import { BackToTower } from "./BackToTower";
+import { PriceButton } from "@/components/contact/PriceButton";
+import { whenAwake } from "@/lib/awake";
 import { ScrollTrigger, gsap, prefersReduced, useGSAP } from "@/lib/gsap";
 import { useQuery } from "@/lib/query";
 import { lockScroll as lock, placeScroll, waitAt } from "@/lib/scroll";
@@ -58,6 +61,13 @@ export function Home3D() {
   const { view, stop, ready, moving, flying, panel, floor } = tour.use((s) => s);
   const now = placeText(stop, floor);
   const [risen, setRisen] = useState(false);
+  // the page paints first, then the rooms come. From another page of the site they start at once
+  const [awake, setAwake] = useState(false);
+  const came = useRef(0);
+  useEffect(() => {
+    came.current = performance.now();
+    return whenAwake(() => setAwake(true), 3000);
+  }, []);
 
   // the floor comes from the address, or from the choice made before. It stays the same until the visitor picks another one
   useEffect(() => {
@@ -77,7 +87,7 @@ export function Home3D() {
 
   const live = useWorld({
     canvas,
-    active: true,
+    active: awake,
     track: "full",
     first: ["gallery", "great", "dining", "terrace", "master", "mbath", "dress", "west", "north", "bed2", "bed3", "library", "cinema", "bed4", "well", "closed"],
     rest: [],
@@ -121,7 +131,9 @@ export function Home3D() {
     const p = progress.current;
     const { rig } = w;
     // the page waits for the visitor, so that a strong turn of the wheel does not carry it past the rooms to the end of the page
-    waitAt("home3d", rig.mode === "above" ? down * 1.002 : rig.leash < 1 ? at(rig.leash) : 1);
+    // on the last part of the way down it already takes a few steps, else the first turn of the wheel would be lost
+    const landing = crane.current.v > 0.6 ? at(2 / walkNow().time) : down * 1.002;
+    waitAt("home3d", rig.mode === "above" ? landing : rig.leash < 1 ? at(rig.leash) : 1);
     if (rig.mode === "above") {
       // nobody stays half way: when the scroll rests, the way down or up is finished
       if (p > 0.0004 && p < down && performance.now() - last.current.time > 260) scrollTo(last.current.dir > 0 ? down * 1.002 : 0);
@@ -226,7 +238,7 @@ export function Home3D() {
         cut(w, c.v);
       },
       onComplete: () => {
-        lock(false); // first, because a paused ScrollSmoother does not move the page
+        lock(false); // first, because a held page does not move
         scrollTo(0);
         busy.current = false;
         tour.set({ flying: false });
@@ -274,8 +286,8 @@ export function Home3D() {
     const s = tour.get();
     const el = canvas.current;
     if (!el) return;
-    // names over the opened floor
-    const on = s.view === "above" && !s.flying ? Math.max(0, 1 - crane.current.v * 5) : 0;
+    // names over the opened floor, never over the loader
+    const on = risen && !s.moving && s.view === "above" && !s.flying ? Math.max(0, 1 - crane.current.v * 5) : 0;
     const box = tags.current;
     if (box) {
       box.style.opacity = String(on);
@@ -389,16 +401,19 @@ export function Home3D() {
   const above = view === "above";
   const walking = view === "walk";
   return (
-    <section ref={root} id="explorer" data-open-view aria-label={`Floor ${floor} in 3D`} className="h-screen-s relative min-h-[560px] overflow-hidden bg-slate">
+    <section ref={root} id="explorer" data-open-view aria-label={`Floor ${floor} in 3D`} className="h-screen-s relative min-h-[320px] overflow-hidden bg-slate">
       <canvas ref={canvas} onPointerMove={move} onPointerDown={down} onPointerUp={up} onPointerCancel={() => (drag.current = null)} onPointerLeave={() => live.current?.rig.rest()} className={`absolute inset-0 size-full transition-opacity duration-[1300ms] ${ready && risen && !moving ? "opacity-100" : "opacity-0"} ${view === "look" ? "touch-none" : "touch-pan-y"}`} />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[150px] bg-gradient-to-b from-deep/60 to-transparent" />
       <div aria-hidden="true" className="scrim" />
       <div aria-hidden="true" className={`scrim-title transition-opacity duration-1000 ${above && risen ? "opacity-100" : "opacity-0"}`} />
+      <div className="shell pointer-events-none absolute inset-x-0 top-4 z-[11] flex md:top-6"><BackToTower /></div>
       {/* the loader: the tower draws itself, the chosen floor is lit, and through it you come in */}
-      <Rising at="centre" floor={floor} progress={() => tour.get().loading} done={ready} onRisen={() => setRisen(true)} />
-      <p role="status" className={`pointer-events-none absolute inset-x-0 bottom-[14%] text-center text-[15px] text-mist transition-opacity duration-500 ${risen && !moving ? "opacity-0" : "opacity-100"}`}>{risen && !moving ? "" : `Opening floor ${floor}`}</p>
+      <Rising at="centre" floor={floor} progress={() => Math.max(tour.get().loading, came.current ? Math.min(0.3, (performance.now() - came.current) / 9000) : 0)} done={ready} onRisen={() => setRisen(true)} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <noscript><img src="/img/rooms/pool/plan-1440.avif" alt="The whole floor from above" className="absolute left-[4vw] top-[12svh] max-h-[76svh] w-[min(66vw,1100px)] object-contain max-md:left-0 max-md:w-full" /></noscript>
+      <p role="status" className={`plain:hidden pointer-events-none absolute inset-x-0 bottom-[14%] text-center text-[15px] text-mist transition-opacity duration-500 ${risen && !moving ? "opacity-0" : "opacity-100"}`}>{risen && !moving ? "" : `Opening floor ${floor}`}</p>
 
-      <div ref={tags} className={`pointer-events-none absolute inset-0 transition-opacity duration-1000 max-md:hidden ${risen ? "opacity-100" : "opacity-0"}`} inert={!risen}>
+      <div ref={tags} className={`pointer-events-none absolute inset-0 transition-opacity duration-1000 max-md:hidden [@media(max-height:480px)]:hidden ${risen ? "opacity-100" : "opacity-0"}`} inert={!risen}>
         {ROOMS.map((r) => (
           <button key={r.id} type="button" data-tag={r.id} onClick={() => enter(r.id)} className="group pointer-events-auto absolute left-0 top-0 grid min-h-11 min-w-11 place-items-center">
             <span className="glass whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors duration-500 group-hover:bg-lamp group-hover:text-ink">{r.name}</span>
@@ -408,12 +423,12 @@ export function Home3D() {
 
       <div className={`transition-opacity duration-1000 ${risen ? "opacity-100" : "pointer-events-none opacity-0"}`} inert={!risen}>
         {/* always in reach: the rooms, and the way out of the walk */}
-        <div className={`shell pointer-events-none absolute inset-x-0 top-[80px] z-10 flex justify-end gap-2 transition-transform duration-700 ease-soft md:top-[92px] ${panel ? "md:-translate-x-[190px]" : ""}`}>
+        <div className={`shell pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-end gap-2 transition-transform duration-700 ease-soft md:top-6 ${panel ? "md:-translate-x-[190px]" : ""}`}>
           <button type="button" tabIndex={walking ? 0 : -1} aria-hidden={!walking} onClick={look} className={`glass pointer-events-auto flex min-h-11 items-center gap-2 rounded-full px-4 text-[14px] font-semibold transition-[opacity,transform,background-color] duration-700 ease-soft hover:bg-line/70 ${walking ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-3 opacity-0"}`}>
             {ICONS.close}Exit walk
           </button>
           <button type="button" onClick={() => tour.set({ panel: true })} tabIndex={panel ? -1 : 0} className={`glass flex min-h-11 items-center gap-2 rounded-full px-4 text-[14px] font-semibold transition-[opacity,background-color] duration-500 hover:bg-line/70 ${panel ? "opacity-0" : "pointer-events-auto opacity-100"}`}>
-            {ICONS.rooms}Rooms
+            {ICONS.rooms}<span className="max-sm:sr-only">Rooms</span>
           </button>
         </div>
 
@@ -424,7 +439,7 @@ export function Home3D() {
                 <Words as="h1" text={`Floor ${floor}`} className="t-xl wide:[@media(max-height:720px)]:text-[30px]" />
                 <p className="lead mt-2 wide:[@media(max-height:720px)]:text-[14px] wide:[@media(max-height:720px)]:leading-snug">{homeLead(floor)}</p>
                 <p className="mt-1.5 text-[14px] text-mist">{floorNote(floor)}</p>
-                <PageLink href="/#floors" className="link pointer-events-auto mt-1 text-[15px]">Back to the tower</PageLink>
+                <PriceButton floor={floor} className="link pointer-events-auto mt-1 text-[15px]" />
               </>
             ) : (
               <>
@@ -442,24 +457,25 @@ export function Home3D() {
             <SkyControl className="pointer-events-auto shrink-0" />
           </div>
         </div>
-        <p className={`pointer-events-none absolute inset-x-0 top-[100px] text-center text-[14px] text-stone/90 transition-opacity duration-700 max-md:top-[142px] max-md:px-8 ${view === "look" && !flying ? "opacity-100" : "opacity-0"}`}>
+        <p className={`pointer-events-none absolute inset-x-0 top-[36px] text-center text-[14px] text-stone/90 transition-opacity duration-700 max-md:top-[76px] max-md:px-8 ${view === "look" && !flying ? "opacity-100" : "opacity-0"}`}>
           <span className="hidden [@media(hover:hover)]:inline">Move the mouse to look around. Click a ring on the floor to walk there.</span>
           <span className="[@media(hover:hover)]:hidden">Swipe to look around. Tap a ring on the floor to walk there.</span>
         </p>
       </div>
 
-      <aside aria-label={`Rooms on floor ${floor}`} className={`glass glass-deep absolute bottom-3 right-3 top-[80px] z-20 flex w-[316px] max-w-[calc(100vw-1.5rem)] flex-col gap-3 rounded-[26px] px-6 pb-4 pt-5 transition-[transform,opacity] duration-700 ease-soft md:bottom-[100px] md:right-[max(1.25rem,5vw)] md:top-[92px] ${panel ? "translate-x-0 opacity-100" : "translate-x-[calc(100%+6vw)] opacity-0"}`} inert={!panel}>
+      <aside aria-label={`Rooms on floor ${floor}`} className={`max-md:plain:hidden glass glass-deep absolute bottom-3 right-3 top-[72px] z-20 flex w-[316px] max-w-[calc(100vw-1.5rem)] flex-col gap-3 rounded-[26px] px-6 pb-4 pt-5 transition-[transform,opacity] duration-700 ease-soft md:bottom-[100px] md:right-[max(1.25rem,5vw)] md:top-6 md:[@media(max-height:480px)]:bottom-3 ${panel ? "translate-x-0 opacity-100" : "translate-x-[calc(100%+6vw)] opacity-0"}`} inert={!panel}>
         <div className="flex items-center justify-between">
           <h2 className="t-md">Rooms</h2>
           <button type="button" aria-label="Close" className="-mr-2 grid size-11 place-items-center rounded-full transition-colors duration-500 hover:bg-stone/10" onClick={() => tour.set({ panel: false })}>{ICONS.close}</button>
         </div>
-        <MiniPlan room={above ? null : stop} onPick={enter} lakeUp floor={floor} />
+        {/* a phone held sideways has room for the list only */}
+        <div className="[@media(max-height:480px)]:hidden"><MiniPlan room={above ? null : stop} onPick={enter} lakeUp floor={floor} /></div>
         <ul className="-mx-1 grid overflow-y-auto px-1 [scrollbar-width:thin]">
           {ROOMS.map((r) => {
             const on = !above && r.id === stop;
             return (
               <li key={r.id}>
-                <button type="button" aria-pressed={on} disabled={!ready} onClick={() => enter(r.id)} className={`relative flex min-h-[min(44px,5.2vh)] w-full items-center justify-between gap-2 border-b border-stone/12 text-left text-[15px] transition-[padding] duration-500 ease-soft ${on ? "pl-[18px] font-semibold" : "hover:pl-2"}`}>
+                <button type="button" aria-pressed={on} disabled={!ready} onClick={() => enter(r.id)} className={`relative flex min-h-[min(44px,5.2vh)] [@media(max-height:480px)]:min-h-11 w-full items-center justify-between gap-2 border-b border-stone/12 text-left text-[15px] transition-[padding] duration-500 ease-soft ${on ? "pl-[18px] font-semibold" : "hover:pl-2"}`}>
                   <span aria-hidden="true" className={`absolute left-0 size-[9px] rounded-full bg-lamp transition-transform duration-500 ease-soft ${on ? "scale-100" : "scale-0"}`} />
                   <span>{r.name}</span>
                   <span className="shrink-0 text-[13px] font-normal text-mist">{r.area} m²</span>
@@ -469,7 +485,7 @@ export function Home3D() {
           })}
         </ul>
         <div className="mt-auto flex items-center justify-between gap-3 pt-2 text-[14px]">
-          <p className="max-w-[17ch] text-lamp">{SITE.price}</p>
+          <PriceButton floor={floor} className="link text-lamp" />
           <PageLink href={`/visit?floor=${floor}`} className="link shrink-0">Book a visit</PageLink>
         </div>
       </aside>

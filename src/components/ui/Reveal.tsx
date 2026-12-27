@@ -1,82 +1,72 @@
 "use client";
-import { useRef, type ReactNode } from "react";
+import { Fragment, useRef, type CSSProperties, type ReactNode } from "react";
 import { SplitText, gsap, prefersReduced, useGSAP } from "@/lib/gsap";
+import { whenSeen } from "@/lib/whenSeen";
 
-/** How words arrive everywhere on this site: one after the other, from below, out of a soft blur. */
-export function wordsIn(el: HTMLElement, o: { delay?: number; scroll?: boolean; quick?: boolean } = {}) {
-  const split = SplitText.create(el, {
-    type: "words",
-    wordsClass: "word",
-    autoSplit: true,
-    onSplit(self) {
-      gsap.set(el, { autoAlpha: 1 });
-      const n = self.words.length;
-      return gsap.fromTo(
-        self.words,
-        { yPercent: o.quick ? 55 : 80, autoAlpha: 0, filter: "blur(10px)" },
-        {
-          yPercent: 0,
-          autoAlpha: 1,
-          filter: "blur(0px)",
-          duration: o.quick ? 0.75 : 1.05,
-          delay: o.delay ?? 0,
-          ease: "power3.out",
-          // a long text takes no longer than a headline
-          stagger: { amount: Math.min(o.quick ? 0.45 : 0.85, n * (o.quick ? 0.03 : 0.07)) },
-          clearProps: "filter,transform,willChange",
-          ...(o.scroll ? { scrollTrigger: { trigger: el, start: "top 86%", once: true } } : {}),
-        },
-      );
-    },
-  });
-  return split;
+type Tag = "h1" | "h2" | "h3" | "p";
+
+/**
+ * Words of the first screen, and words that change while they are on the screen: one after the other, from below, out of a soft blur.
+ * Plain CSS, so they already move while the scripts of the page are still on their way.
+ */
+function Rising({ text, delay, quick = false }: { text: string; delay: number; quick?: boolean }) {
+  const words = text.split(/\s+/).filter(Boolean);
+  // a long text takes no longer than a headline
+  const step = Math.min(quick ? 0.03 : 0.07, (quick ? 0.45 : 0.85) / words.length);
+  return words.map((w, i) => (
+    <Fragment key={i}>
+      <span className={quick ? "rise rise-quick" : "rise"} style={{ animationDelay: `${(delay + i * step).toFixed(3)}s` } as CSSProperties}>{w}</span>
+      {i < words.length - 1 && " "}
+    </Fragment>
+  ));
 }
 
-export function RevealText({ as: Tag = "p", children, className, delay = 0, now = false }: { as?: "h1" | "h2" | "h3" | "p"; children: ReactNode; className?: string; delay?: number; now?: boolean }) {
+/** Text further down: GSAP takes it apart only when it comes into view, brings the words in and leaves plain text behind. */
+function ScrollText({ as: As = "p", children, className, delay = 0 }: { as?: Tag; children: ReactNode; className?: string; delay?: number }) {
   const ref = useRef<HTMLHeadingElement & HTMLParagraphElement>(null);
-  useGSAP(() => {
+  useGSAP((_, safe) => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !safe) return;
     if (prefersReduced()) return void gsap.set(el, { autoAlpha: 1 });
-    const split = wordsIn(el, { delay, scroll: !now });
-    return () => split.revert();
+    let split: SplitText | null = null;
+    const play = safe(() => {
+      split = SplitText.create(el, { type: "words", aria: "none" });
+      gsap.set(el, { autoAlpha: 1 });
+      gsap.fromTo(
+        split.words,
+        { yPercent: 80, autoAlpha: 0, filter: "blur(10px)" },
+        { yPercent: 0, autoAlpha: 1, filter: "blur(0px)", duration: 1.05, delay, ease: "power3.out", stagger: { amount: Math.min(0.85, split.words.length * 0.07) }, onComplete: () => split?.revert() },
+      );
+    });
+    const off = whenSeen(el, play as () => void);
+    return () => {
+      off();
+      split?.revert();
+    };
   });
-  return (
-    <Tag ref={ref} data-reveal className={className}>
-      {children}
-    </Tag>
-  );
+  return <As ref={ref} data-reveal className={className}>{children}</As>;
+}
+
+/** Every new text of the site comes in with this. `now` is for the first screen. */
+export function RevealText({ as: As = "p", children, className, delay = 0, now = false }: { as?: Tag; children: ReactNode; className?: string; delay?: number; now?: boolean }) {
+  if (now && typeof children === "string") return <As className={className}><Rising text={children} delay={delay} /></As>;
+  return <ScrollText as={As} className={className} delay={delay}>{children}</ScrollText>;
 }
 
 /** Text that changes while it is on screen, for example the name of a room: the new words come in the same way, only quicker. */
-export function Words({ as: Tag = "p", text, className, delay = 0 }: { as?: "h1" | "h2" | "h3" | "p"; text: string; className?: string; delay?: number }) {
-  const ref = useRef<HTMLHeadingElement & HTMLParagraphElement>(null);
-  useGSAP(
-    () => {
-      const el = ref.current;
-      if (!el || prefersReduced()) return;
-      const split = wordsIn(el, { delay, quick: true });
-      return () => split.revert();
-    },
-    { dependencies: [text], revertOnUpdate: true },
-  );
-  return (
-    <Tag ref={ref} key={text} className={className}>
-      {text}
-    </Tag>
-  );
+export function Words({ as: As = "p", text, className, delay = 0 }: { as?: Tag; text: string; className?: string; delay?: number }) {
+  return <As key={text} className={className}><Rising text={text} delay={delay} quick /></As>;
 }
 
 /** Buttons, lists and small groups: a short rise. */
-export function Reveal({ children, className, delay = 0, now = false }: { children: ReactNode; className?: string; delay?: number; now?: boolean }) {
+export function Reveal({ children, className = "", delay = 0, now = false }: { children: ReactNode; className?: string; delay?: number; now?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  useGSAP(() => {
-    if (prefersReduced()) return void gsap.set(ref.current, { autoAlpha: 1 });
-    gsap.fromTo(ref.current, { y: 26, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.9, delay, ...(now ? {} : { scrollTrigger: { trigger: ref.current, start: "top 90%", once: true } }) });
+  useGSAP((_, safe) => {
+    const el = ref.current;
+    if (now || !el || !safe) return;
+    if (prefersReduced()) return void gsap.set(el, { autoAlpha: 1 });
+    return whenSeen(el, safe(() => gsap.fromTo(el, { y: 26, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.9, delay })) as () => void);
   });
-  return (
-    <div ref={ref} data-reveal className={className}>
-      {children}
-    </div>
-  );
+  if (now) return <div className={`rise-group ${className}`} style={{ animationDelay: `${delay}s` }}>{children}</div>;
+  return <div ref={ref} data-reveal className={className}>{children}</div>;
 }

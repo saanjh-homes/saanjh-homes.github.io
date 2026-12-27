@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import type { Car } from "@/data/cars";
+import { Finish } from "./tower/finish";
 
 type Id = Car["id"];
 type Paint = { a: string; b: string; metal: number; rough: number; flake: string; amount: number };
@@ -26,10 +27,30 @@ const LOW = /* glsl */ `
 
 const shared = { uLamp: { value: 1 } };
 
-function skinMaterial(paint: Paint, suv: boolean) {
+/** Behind the glass: the light of the hall through the windows on the other side, two seats, the dashboard and the wheel. uCabin = x of the front seats, lower and upper edge of the side windows, half width. uRear = x of the seats behind, 0 = none */
+const CABIN = /* glsl */ `
+  float blob(vec2 p, vec2 c, vec2 r, float e) { return 1. - smoothstep(1. - e, 1. + e, length((p - c) / r)); }
+  vec3 cabin(vec3 p, vec3 d) {
+    float side = d.z > 0. ? 1. : -1., t = max(0., (side * uCabin.w - p.z) / (abs(d.z) < 1e-3 ? side * 1e-3 : d.z)); vec3 q = p + d * t;
+    // the ray leaves through the other side window, or it ends in dark leather
+    float out_ = smoothstep(uCabin.y - .02, uCabin.y + .05, q.y) * (1. - smoothstep(uCabin.z - .10, uCabin.z, q.y)) * (1. - smoothstep(.75, 1.05, abs(q.x - uCabin.x)));
+    vec3 c = mix(vec3(.0035, .0032, .003), vec3(.036, .042, .052), out_);
+    // only dark shapes in front of the light, as in a real parked car
+    for (int i = 0; i < 4; i++) {
+      float z = (i < 2 ? side : -side) * .38, x = i == 1 || i == 3 ? uRear : uCabin.x, k = (z - p.z) / (abs(d.z) < 1e-3 ? side * 1e-3 : d.z); if (k < 0. || x == 0.) continue;
+      vec2 s = (p + d * k).xy; s.x -= x + (s.y - uCabin.y) * .30; float h = s.y - uCabin.y;
+      // a sport seat in one piece: wide shoulders, a narrow round top
+      float half_ = mix(.115, .06, smoothstep(.02, .17, h)), seat = (1. - smoothstep(half_ - .008, half_ + .008, abs(s.x))) * (1. - smoothstep(.205, .225, h + s.x * s.x * 8.));
+      c = mix(c, vec3(.0042, .0037, .0034) * (.7 + 1.3 * smoothstep(-.1, .2, h)), seat);
+      if (i == (side > 0. ? 0 : 2)) { float w = abs(length((s - vec2(-.62, -.05)) / vec2(.05, .17)) - 1.); c = mix(c, vec3(.003), 1. - smoothstep(.10, .2, w)); }
+    }
+    return c;
+  }`;
+
+function skinMaterial(paint: Paint, suv: boolean, cabin: THREE.Vector4) {
   const m = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: paint.rough, metalness: paint.metal, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 0.35, side: THREE.DoubleSide });
   const f = new THREE.Color(paint.flake);
-  const own = { uLamp: shared.uLamp, uPaintA: { value: new THREE.Color(paint.a) }, uPaintB: { value: new THREE.Color(paint.b) }, uFlake: { value: new THREE.Vector4(f.r, f.g, f.b, paint.amount) } };
+  const own = { uCabin: { value: cabin }, uRear: { value: suv ? cabin.x + 1.0 : 0 }, uLamp: shared.uLamp, uPaintA: { value: new THREE.Color(paint.a) }, uPaintB: { value: new THREE.Color(paint.b) }, uFlake: { value: new THREE.Vector4(f.r, f.g, f.b, paint.amount) } };
   m.defines = { ...m.defines, ...(suv ? { SUV: 1 } : {}) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, own);
@@ -37,7 +58,7 @@ function skinMaterial(paint: Paint, suv: boolean) {
       .replace("#include <common>", "#include <common>\nattribute vec4 _maska, _maskb; varying vec4 vMa, vMb; varying vec3 vObj;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMa = _maska; vMb = _maskb; vObj = position * 3.;");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec4 vMa, vMb; varying vec3 vObj; uniform float uLamp; uniform vec3 uPaintA, uPaintB; uniform vec4 uFlake;\nvec3 sCol; float sRough, sMetal, sCoat; vec3 sGlow;\n${SKIN}\nfloat h31(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }`)
+      .replace("#include <common>", `#include <common>\nvarying vec4 vMa, vMb; varying vec3 vObj; uniform float uLamp; uniform vec3 uPaintA, uPaintB; uniform vec4 uFlake, uCabin; uniform float uRear;\nvec3 sCol; ${CABIN} float sRough, sMetal, sCoat; vec3 sGlow;\n${SKIN}\nfloat h31(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }`)
       .replace(
         "#include <color_fragment>",
         /* glsl */ `
@@ -55,6 +76,7 @@ function skinMaterial(paint: Paint, suv: boolean) {
           float ld = cut(vMb.y), tl = cut(vMb.z); lay(ld, vec3(.8), .3, 0., 0.); lay(tl, vec3(.3, .01, .01), .15, 0., 1.);
           sGlow = ld * vec3(1., .90, .76) * (.35 + 5.5 * uLamp) + tl * vec3(1., .03, .015) * (.10 + 1.0 * uLamp);
         #endif
+        float pane = cut(vMa.y); if (pane > .01) sGlow += cabin(vObj, normalize(vObj - cameraPosition)) * pane;
         diffuseColor.rgb = sCol;`,
       )
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = sRough;")
@@ -65,6 +87,24 @@ function skinMaterial(paint: Paint, suv: boolean) {
   };
   m.customProgramCacheKey = () => (suv ? "skin-suv" : "skin");
   return m;
+}
+
+/** where the side windows of a car are, read from the points of its glass */
+function cabinOf(root: THREE.Object3D) {
+  const [x, y, z]: number[][] = [[], [], []];
+  root.traverse((o) => {
+    const g = (o as THREE.Mesh).geometry;
+    const mask = g?.getAttribute("_maska");
+    if (!mask) return;
+    const p = g.getAttribute("position");
+    for (let i = 0; i < p.count; i += 3) if (mask.getY(i) < -0.02 && Math.abs(p.getZ(i) * 3) > 0.45) {
+      x.push(p.getX(i) * 3);
+      y.push(p.getY(i) * 3);
+      z.push(Math.abs(p.getZ(i) * 3));
+    }
+  });
+  const at = (a: number[], k: number, or: number) => (a.length ? a.sort((p, q) => p - q)[Math.floor((a.length - 1) * k)] : or);
+  return new THREE.Vector4(at(x, 0.03, -0.6) * 0.62 + at(x, 0.97, 1.2) * 0.38, at(y, 0.06, 0.9), at(y, 0.97, 1.25), at(z, 0.6, 0.65));
 }
 
 function partsMaterial(paint: Paint) {
@@ -86,6 +126,18 @@ function partsMaterial(paint: Paint) {
   return m;
 }
 
+/** large soft light panels with a slow run from bright to dark, and only thin bright lines: the paint keeps its colour */
+const PANELS = /* glsl */ `
+          vec3 c = mix(vec3(.060, .070, .090), vec3(.010, .013, .019), smoothstep(-2., 46., el));
+          c = mix(c, vec3(.016, .017, .020), smoothstep(1., -7., el));
+          float side = soft(abs(az), 38., 142., 20.);
+          c += vec3(.90, .95, 1.) * side * (smoothstep(15., 29., el) * (1. - smoothstep(29., 31., el)) * 1.9 + soft(el, 38., 39.6, .7) * 3.4);
+          float ends = 1. - smoothstep(18., 40., min(abs(az), 180. - abs(az)));
+          c += vec3(1., .60, .30) * ends * soft(el, 5., 9., 1.6) * 2.6;
+          if (d.y > .2) { vec2 q = d.xz / d.y; float in_ = soft(abs(q.x), -1., 2.1, .5); c += vec3(.95, .975, 1.) * in_ * (soft(q.y, -.62, .62, .10) * mix(.10, 1.9, smoothstep(-.6, .7, q.y)) + soft(abs(q.y), .98, 1.04, .02) * 6.5); }
+          float line = soft(abs(d.z / max(-d.y, .02)), 1.9, 2.4, .1) * step(d.y, -.05); c += vec3(1., .60, .28) * line * .8;
+          gl_FragColor = vec4(c, 1.);
+        }`;
 /** A dark hall with long light panels. Only used for reflections, so it is one painted sphere. */
 function hall() {
   const s = new THREE.Scene();
@@ -95,21 +147,12 @@ function hall() {
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         vertexShader: "varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-        fragmentShader: /* glsl */ `
+        fragmentShader: `
         varying vec3 p;
         float soft(float v, float a, float b, float s) { return smoothstep(a - s, a + s, v) * (1. - smoothstep(b - s, b + s, v)); }
         void main() {
           vec3 d = normalize(p); float el = degrees(asin(d.y)), az = degrees(atan(d.z, d.x));
-          vec3 c = mix(vec3(.085, .102, .135), vec3(.022, .028, .040), smoothstep(-2., 50., el));
-          c = mix(c, vec3(.030, .033, .040), smoothstep(1., -7., el));
-          float side = soft(abs(az), 34., 148., 13.);                        // long panels on both sides of the car
-          c += vec3(.90, .95, 1.) * side * (soft(el, 9., 18., 2.6) * 2.7 + soft(el, 30., 34., 1.) * 1.9);
-          float ends = 1. - smoothstep(22., 34., min(abs(az), 180. - abs(az)));
-          c += vec3(1., .60, .28) * ends * soft(el, 5., 10., 1.4) * 4.2;    // warm evening light in front and behind
-          if (d.y > .2) { vec2 q = d.xz / d.y; c += vec3(.96, .98, 1.) * soft(abs(q.x), -1., 1.9, .25) * (soft(abs(q.y), -1., .20, .05) * 5.6 + soft(abs(q.y), .74, .84, .03) * 5.); }
-          float line = soft(abs(d.z / max(-d.y, .02)), 1.9, 2.4, .1) * step(d.y, -.05); c += vec3(1., .60, .28) * line * .9;
-          gl_FragColor = vec4(c, 1.);
-        }`,
+${PANELS}`,
       }),
     ),
   );
@@ -157,13 +200,15 @@ export class CarStage {
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.1, 80);
   private readonly mirrorCam = new THREE.PerspectiveCamera(28, 1, 0.1, 80);
   private readonly mirror: THREE.WebGLRenderTarget;
+  /** contact shadows, glow and the look of a photo */
+  private readonly finish: Finish;
   private readonly floor: THREE.Mesh<THREE.CircleGeometry, THREE.ShaderMaterial>;
   private readonly env: THREE.WebGLRenderTarget;
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly images = new THREE.TextureLoader();
   private readonly cars = new Map<Id, Promise<Loaded>>();
   private current: Loaded | null = null;
-  private readonly back = new THREE.Color("#333e4d");
+  private readonly back = new THREE.Color("#373c44");
   private readonly wall: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private theta = 0.62;
   private phi = 0.13;
@@ -179,10 +224,11 @@ export class CarStage {
 
   constructor(o: CarStageOptions) {
     this.o = o;
-    const r = (this.renderer = new THREE.WebGLRenderer({ canvas: o.canvas, antialias: true, powerPreference: "high-performance" }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas: o.canvas, antialias: false, powerPreference: "high-performance" }));
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.05;
-    this.pixel = Math.min(window.devicePixelRatio || 1, o.small ? 1.5 : 1.75);
+    this.pixel = Math.min(Math.max(window.devicePixelRatio || 1, o.small ? 0 : 1.25), 1.5);
+    this.finish = new Finish(r, !o.small, this.pixel > 1.4 ? 2 : 4, 0.32, 0.16, [1.32, 1.22]);
     o.canvas.addEventListener("webglcontextlost", this.lost);
     const pm = new THREE.PMREMGenerator(r);
     const h = hall();
@@ -209,7 +255,7 @@ export class CarStage {
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: { uBack: { value: this.back }, uTop: { value: new THREE.Color("#1b222c") } },
+        uniforms: { uBack: { value: this.back }, uTop: { value: new THREE.Color("#292c31") } },
         vertexShader: "varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
         fragmentShader: "uniform vec3 uBack, uTop; varying vec3 p; float h(vec2 q) { return fract(52.9829189 * fract(dot(q, vec2(.06711056, .00583715)))); } void main() { gl_FragColor = vec4(mix(uBack, uTop, smoothstep(.0, .30, normalize(p).y)) + (h(gl_FragCoord.xy) - .5) / 255., 1.);\n#include <colorspace_fragment>\n}",
       }),
@@ -228,7 +274,7 @@ export class CarStage {
     if (!p) {
       p = Promise.all([this.loader.loadAsync(car.model, (e) => e.total && this.o.onProgress?.(e.loaded / e.total)), this.images.loadAsync(`/models/${car.id}-shadow.webp`)]).then(([g, shadow]) => {
         const paint = PAINT[car.id];
-        const [skin, parts] = [skinMaterial(paint, car.id === "suv"), partsMaterial(paint)];
+        const [skin, parts] = [skinMaterial(paint, car.id === "suv", cabinOf(g.scene)), partsMaterial(paint)];
         g.scene.traverse((x) => {
           const m = x as THREE.Mesh;
           if (!m.isMesh) return;
@@ -283,6 +329,7 @@ export class CarStage {
     this.size = [Math.max(1, w), Math.max(1, h)];
     this.renderer.setPixelRatio(this.pixel);
     this.renderer.setSize(...this.size, false);
+    this.finish.resize(Math.round(w * this.pixel), Math.round(h * this.pixel));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     const k = this.pixel * 0.5;
@@ -323,7 +370,7 @@ export class CarStage {
     this.scene.environmentRotation.set(0, s.panels, 0);
     shared.uLamp.value = s.lamps;
     const f = this.floor.material.uniforms;
-    f.uLight.value = 0.35 + 0.65 * s.light;
+    f.uLight.value = (0.35 + 0.65 * s.light) * 0.66;
     f.uLines.value = 0.25 + 0.75 * s.light;
 
     if (f.uMirrorOn.value && this.current) {
@@ -343,7 +390,10 @@ export class CarStage {
       this.renderer.setRenderTarget(null);
       this.floor.visible = this.wall.visible = true;
     }
+    this.renderer.setClearColor(0x000000, 1);
+    this.renderer.setRenderTarget(this.finish.main);
     this.renderer.render(this.scene, c);
+    this.finish.draw(c, 1.25, 0);
   }
 
   dispose() {
@@ -360,6 +410,7 @@ export class CarStage {
       }).catch(() => undefined);
     this.env.dispose();
     this.mirror.dispose();
+    this.finish.dispose();
     this.floor.geometry.dispose();
     this.floor.material.dispose();
     this.wall.geometry.dispose();

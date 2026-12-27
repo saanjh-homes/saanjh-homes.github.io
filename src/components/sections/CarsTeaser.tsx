@@ -3,6 +3,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { CARS } from "@/data/cars";
 import { PageLink } from "@/components/layout/Curtain";
+import { Parallax } from "@/components/ui/Parallax";
 import { RevealText } from "@/components/ui/Reveal";
 
 /** One small place on the page for the parking bays: the building is the main thing. */
@@ -12,7 +13,7 @@ export function CarsTeaser() {
     <section id="cars-teaser" aria-label="Cars" className="shell bg-slate pt-20 md:pt-28">
       <div className="grid items-center gap-x-14 gap-y-7 md:grid-cols-[1.25fr_1fr]">
         <div className="relative aspect-[16/9] overflow-hidden rounded-[22px] bg-deep">
-          <Image src="/img/cars/five-cars.webp" alt="Five cars in lit stone bays in front of the tower, with mountains behind" fill sizes="(max-width: 768px) 100vw, 55vw" className="object-cover object-[50%_62%]" />
+          <Parallax src="/img/cars/five-cars" alt="Five cars in lit stone bays in front of the tower, with mountains behind" sizes="(max-width: 768px) 100vw, 55vw" className="h-full" focus="50% 62%" depth={12} />
           {CARS.map((c, i) => (
             <Image key={c.id} src={c.image} alt="" fill sizes="55vw" loading="lazy" className={`object-cover object-[52%_60%] transition-[opacity,scale] duration-[900ms] ease-soft max-md:hidden ${on === i ? "scale-100 opacity-100" : "scale-[1.04] opacity-0"}`} />
           ))}

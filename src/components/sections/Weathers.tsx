@@ -10,7 +10,7 @@ const KINDS: { kind: Kind; name: string; /** name under the icon */ short?: stri
   { kind: "clear", name: "Clear", text: "Bright sky, natural sun and soft shadows." },
   { kind: "cloudy", name: "Cloudy", text: "Soft, even light and slow clouds." },
   { kind: "rain", name: "Rain", text: "Falling rain, a wet and shining drive, plants that move in the wind." },
-  { kind: "storm", name: "Thunderstorm", short: "Storm", text: "Heavy rain, dark clouds and lightning over the lake." },
+  { kind: "storm", name: "Storm, thunderstorm", short: "Storm", text: "Heavy rain, dark clouds and lightning over the lake." },
   { kind: "lightning", name: "Lightning only", short: "Lightning", text: "Lightning and dark clouds, with no rain drops." },
   { kind: "snow", name: "Snow", text: "Falling snow, a white garden and warm windows." },
   { kind: "fog", name: "Fog", text: "Soft fog between the trees. The top of the tower fades." },
