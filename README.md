@@ -138,7 +138,7 @@ Next.js keeps finished copies of pictures. If you replace a picture and still se
 ## Before launch
 
 - The name and all texts are drafts, also the terms and the privacy policy: the lawyer of the client has to check them. Company name, address and email: `SITE.company` in `src/data/site.ts`.
-- **The three builders on "About us" are examples.** Names, places and texts are invented, the photos are free photos of people who have nothing to do with the project. Real names, photos and texts of the client have to replace them, or the section has to go: `src/data/builders.ts`, photos in `v3/renders/pictures/builders` (upright, 4:5), then `node pictures.mjs builders`. Never put the examples online.
+- The three builders on "About us" are placeholders: "Lorem ipsum" names and drawn figures. Real names, photos and texts of the client replace them: `src/data/builders.ts`, photos in `v3/renders/pictures/builders` (upright, 4:5), then `node pictures.mjs builders`.
 - No prices are shown. "Contact us for pricing" opens the form.
 - `public/scene/moon.webp` comes from a Moon map whose source file does not name its author. Replace it with the NASA CGI Moon Kit map and add the credit.
 - Weather services ask for a credit. It is in the footer.

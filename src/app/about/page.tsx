@@ -48,8 +48,7 @@ export default function AboutPage() {
           ))}
         </div>
       </section>
-      {/* the three people are examples with invented names: not on the public preview until the client sends the real ones (data/builders.ts) */}
-      {process.env.NEXT_PUBLIC_STATIC !== "1" && <Builders />}
+      <Builders />
       <VisitBand />
       <Footer />
     </>

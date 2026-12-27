@@ -12,8 +12,6 @@ const SITE = "https://saanjh-homes.github.io";
 const REPO = "https://github.com/saanjh-homes/saanjh-homes.github.io.git";
 /** notes for work inside the team, not for a public repository */
 const PRIVATE = ["CLAUDE.md", "AGENTS.md"];
-/** example portraits: photos of people who have nothing to do with the project. They stay on this computer until the client sends the real ones */
-const EXAMPLES = "public/img/builders/";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(root);
@@ -38,7 +36,7 @@ if (process.argv[2] === "build") {
     git(to, "config", "user.email", "henryManektech@users.noreply.github.com");
   }
   // a fresh copy of everything that git would keep, so deleted files disappear there too
-  const files = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter((f) => f && !PRIVATE.includes(f) && !f.startsWith(EXAMPLES) && existsSync(f));
+  const files = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter((f) => f && !PRIVATE.includes(f) && existsSync(f));
   for (const f of readdirSync(to)) if (f !== ".git") rmSync(path.join(to, f), { recursive: true, force: true });
   for (const f of new Set(files)) cpSync(f, path.join(to, f));
 
