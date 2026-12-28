@@ -1,15 +1,15 @@
 "use client";
 import { usePath } from "@/lib/path";
 import { useEffect, useRef, useState } from "react";
-import { NAV, SITE } from "@/data/site";
+import { CONTACT, NAV, SITE } from "@/data/site";
 import { ui } from "@/lib/director";
 import { ScrollTrigger, gsap, useGSAP } from "@/lib/gsap";
-import { isQuiet, lockScroll, onTrip } from "@/lib/scroll";
+import { isQuiet, lockScroll, onStep, onTrip } from "@/lib/scroll";
 import { Mark } from "@/components/ui/Mark";
 import { PageLink } from "./Curtain";
 
 /** pages with a light ground at the top: the bar needs its own ground from the start */
-const LIGHT = ["/visit", "/contact"];
+const LIGHT = ["/contact"];
 
 /** The menu bar. Inside a home it makes room: there the visitor has his own way back (BackToTower). */
 export function Header() {
@@ -41,6 +41,8 @@ function Bar({ path }: { path: string }) {
       onUpdate: (s) => {
         const y = s.scroll();
         if (bare()) return show(-110), void (last = y);
+        // the page arrows show each part on the whole screen, without the bar over its title
+        if (onStep()) return show(y > 240 ? -110 : 0), void (last = y);
         // the page has moved itself, for example when a walk comes to rest or after a link: not the visitor's scroll
         if (isQuiet() || onTrip()) return void (last = y);
         if (Math.abs(y - last) < 6) return;
@@ -96,7 +98,7 @@ function Bar({ path }: { path: string }) {
                 {n.label}
               </PageLink>
             ))}
-            <PageLink href="/visit" className="cta !min-h-11 !px-5">Book a visit</PageLink>
+            <PageLink href={CONTACT.href} className="cta !min-h-11 !px-5" {...here(CONTACT.href)}>{CONTACT.label}</PageLink>
           </nav>
           <button ref={button} type="button" aria-expanded={open} aria-controls="menu" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((o) => !o)} className="-mr-3 grid size-12 place-items-center md:hidden">
             <span aria-hidden="true" className="relative block h-3 w-7">
@@ -109,7 +111,7 @@ function Bar({ path }: { path: string }) {
       {open && (
         <div id="menu" ref={menu} className="shell fixed inset-0 z-40 flex flex-col justify-between bg-slate pb-10 pt-28 md:hidden">
           <nav aria-label="Main" className="flex flex-col gap-2">
-            {[{ label: "Home", href: "/" }, ...NAV, { label: "Book a visit", href: "/visit" }].map((n) => (
+            {[{ label: "Home", href: "/" }, ...NAV, CONTACT].map((n) => (
               <PageLink key={n.href} href={n.href} onClick={() => setOpen(false)} className="menu-item min-h-12 font-display text-[30px] leading-tight" {...here(n.href)}>
                 {n.label}
               </PageLink>

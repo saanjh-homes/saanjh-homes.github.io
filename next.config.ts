@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   ...(STATIC
     ? { output: "export" as const, trailingSlash: true }
     : {
+        // the page "Book a visit" is part of the contact page since 28 December 2026. The chosen floor or car in the address comes along
+        async redirects() {
+          return [{ source: "/visit", destination: "/contact", permanent: false }];
+        },
         async headers() {
           return [
             {

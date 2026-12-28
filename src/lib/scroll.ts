@@ -61,6 +61,13 @@ export const startTrip = () => {
   trip = performance.now() + 2500;
 };
 export const onTrip = () => performance.now() < trip;
+/** a trip made with the page arrows */
+let step = 0;
+export const startStep = () => {
+  startTrip();
+  step = trip;
+};
+export const onStep = () => performance.now() < step;
 
 /** until when a wheel, a finger or a key can still be moving the page */
 let hand = 0;

@@ -2,6 +2,7 @@ import { FOOTER, SITE } from "@/data/site";
 import { Mark } from "@/components/ui/Mark";
 import { PriceButton } from "@/components/contact/PriceButton";
 import { PageLink } from "./Curtain";
+import { Year } from "./Year";
 
 export function Footer() {
   return (
@@ -30,9 +31,10 @@ export function Footer() {
           ))}
         </nav>
       </div>
-      <div className="mt-12 flex flex-col gap-2 border-t border-line pt-6 text-[14px] text-mist md:flex-row md:justify-between md:gap-10">
+      <div className="mt-12 flex flex-col gap-2 border-t border-line pt-6 text-[14px] text-mist xl:flex-row xl:justify-between xl:gap-10">
         <p className="max-w-[70ch]">All pictures are computer images. The finished building and gardens can look different.</p>
         <p className="shrink-0">Weather data from Open-Meteo and OpenWeather</p>
+        <p className="shrink-0 text-stone max-xl:mt-3 xl:order-first">&copy; <Year built={new Date().getFullYear()} /> {SITE.name}</p>
       </div>
     </footer>
   );

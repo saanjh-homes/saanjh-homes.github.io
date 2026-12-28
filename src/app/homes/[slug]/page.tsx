@@ -70,12 +70,12 @@ export default async function HomePage({ params }: Props) {
         </div>
         <DayEvening day={great.image} evening={evening.image} focus={great.focus} name={`The great room of ${home.title}`} />
       </section>
-      <section className="shell overflow-clip bg-slate pb-20 md:pb-28">
+      <section className="shell scroll-mt-16 overflow-clip bg-slate pb-20 md:pb-28">
         <RevealText as="h2" className="t-xl">All rooms on one floor</RevealText>
         <RevealText className="lead mb-6 mt-4">Choose a room, and you stand in it.</RevealText>
         <RoomPlan floor={floor} title={home.title} />
       </section>
-      <section className="shell bg-slate pb-20 md:pb-28">
+      <section className="shell scroll-mt-16 bg-slate pb-20 md:pb-28">
         <FloorPicker home={home} />
       </section>
       <PageLink href={`/homes/${next.key}`} className="group relative block h-[62svh] min-h-[24rem] overflow-hidden">

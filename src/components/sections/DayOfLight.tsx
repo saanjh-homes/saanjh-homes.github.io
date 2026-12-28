@@ -43,6 +43,7 @@ export function DayOfLight() {
       mode="day"
       label="One day of light"
       pin={3}
+      stops={PARTS.map((p) => p.at).join(" ")}
       className="shell flex flex-col justify-end wide:justify-between"
       onProgress={(p) => {
         director.dayProgress = p;

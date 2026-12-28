@@ -8,7 +8,6 @@ import { PriceButton } from "@/components/contact/PriceButton";
 import { gsap, prefersReduced, useGSAP } from "@/lib/gsap";
 import { useQuery } from "@/lib/query";
 import { homeLink, pickFloor, tour } from "@/lib/tour";
-import { PageLink } from "@/components/layout/Curtain";
 import { scrollToId } from "@/components/layout/SmoothScroll";
 import { MiniPlan } from "./MiniPlan";
 
@@ -234,7 +233,6 @@ export function Explorer() {
         </ul>
         <div className="mt-auto flex items-center justify-between gap-3 pt-2 text-[15px]">
           <PriceButton floor={floor} className="link text-lamp" />
-          <PageLink href={`/visit?floor=${floor}`} className="link shrink-0">Book a visit</PageLink>
         </div>
       </aside>
     </section>

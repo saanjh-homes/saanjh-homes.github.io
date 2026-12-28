@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { PriceButton } from "@/components/contact/PriceButton";
 import { HomesTower } from "@/components/homes/HomesTower";
 import { SameRoom } from "@/components/homes/SameRoom";
-import { PageLink } from "@/components/layout/Curtain";
 import { Footer } from "@/components/layout/Footer";
 import { Parallax } from "@/components/ui/Parallax";
 import { Reveal, RevealText } from "@/components/ui/Reveal";
@@ -30,10 +29,7 @@ export default function HomesPage() {
         <div className="shell absolute inset-0 flex flex-col items-start justify-end gap-5 pb-14 lg:justify-center lg:pb-0">
           <RevealText as="h2" className="t-xl max-w-[16ch]">Tell us which floor you like</RevealText>
           <RevealText className="lead max-w-[38ch]">We do not print prices. Write to us, and you get an answer for exactly the home you have in mind.</RevealText>
-          <Reveal className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <PriceButton />
-            <PageLink href="/visit" className="link">Book a visit</PageLink>
-          </Reveal>
+          <Reveal><PriceButton /></Reveal>
         </div>
       </section>
       <Footer />

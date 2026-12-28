@@ -4,7 +4,7 @@ import { Hours } from "@/components/about/Hours";
 import { TowerRise } from "@/components/about/TowerRise";
 import { PageLink } from "@/components/layout/Curtain";
 import { Footer } from "@/components/layout/Footer";
-import { VisitBand } from "@/components/sections/VisitBand";
+import { ContactBand } from "@/components/sections/ContactBand";
 import { Parallax } from "@/components/ui/Parallax";
 import { ReadAlong } from "@/components/ui/ReadAlong";
 import { Reveal, RevealText } from "@/components/ui/Reveal";
@@ -49,7 +49,7 @@ export default function AboutPage() {
         </div>
       </section>
       <Builders />
-      <VisitBand />
+      <ContactBand />
       <Footer />
     </>
   );

@@ -1,8 +1,10 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { placeText } from "@/data/rooms";
+import { CONTACT } from "@/data/site";
 import { gsap, useGSAP } from "@/lib/gsap";
 import { hold, journey } from "@/lib/journey";
+import { ownStops } from "@/lib/parts";
 import { placeScroll, waitAt } from "@/lib/scroll";
 import { clock, sunTimes } from "@/lib/sun";
 import { homeLink, tour, tourLooks, tourSky } from "@/lib/tour";
@@ -13,10 +15,11 @@ import { Opening } from "@/components/world/Opening";
 import { SkyControl } from "@/components/world/SkyControl";
 import { useTick } from "@/components/world/useTick";
 import { Window } from "@/components/world/Window";
+import { perSecond } from "@/webgl/world/path";
 import { ABOVE } from "@/webgl/world/rig";
 import { wayOf } from "@/webgl/world/ways";
 import { LakeRooms } from "./LakeRooms";
-import { VisitBand } from "./VisitBand";
+import { ContactBand } from "./ContactBand";
 
 /** the walk through the home of the chosen floor */
 const walkNow = () => wayOf(tour.get().floor).lake;
@@ -28,7 +31,7 @@ const part = (p: number, scroll: number, b = balconyAt()) => (p < b ? p / b : 1 
 /** from here on the sun goes down, whatever the clock says: the last picture is always the evening over the lake */
 const DUSK = 0.34;
 /** one second of walking is always the same small piece of scroll, here as well as on the page of the home */
-const steps = () => walkNow().time * (window.innerWidth < 760 ? 120 : 190);
+const steps = () => walkNow().time * perSecond();
 /** at the end the visitor stands on the balcony: first only the view, then the last words of the page */
 const VIEW = 0.55;
 const lane = () => steps() + window.innerHeight * (VIEW + 0.7);
@@ -37,7 +40,7 @@ const share = () => steps() / lane();
 /** part of the scroll where the last words come */
 const words = () => (steps() + window.innerHeight * VIEW) / lane();
 /** seconds on the balcony before the page can go on: time for the view and the last words */
-const STAY = 4.4;
+const STAY = 3;
 
 const genevaSunset = () => {
   const d = new Date();
@@ -110,14 +113,6 @@ export function WalkHome() {
     { dependencies: [end], scope: root },
   );
 
-  if (!webgl)
-    return (
-      <div data-bare className="relative bg-slate">
-        <LakeRooms />
-        <VisitBand />
-      </div>
-    );
-  const now = placeText(stop, floor);
   /** another part of the walk, with a soft change of picture */
   const leap = (at: number) => {
     const rig = hold.world?.rig;
@@ -125,6 +120,24 @@ export function WalkHome() {
     placeScroll("walk", at * share());
     rig.leap(at);
   };
+  // the page arrows: great room, balcony, last words
+  useEffect(
+    () =>
+      ownStops("walk", ({ from, length }) => {
+        const out = balconyAt() + 0.004;
+        return [{ y: from + 2, go: () => leap(0.002) }, { y: from + length * share() * out, go: () => leap(out) }, { y: from + length * Math.min(1, words() + 0.06) }];
+      }),
+    [],
+  );
+
+  if (!webgl)
+    return (
+      <div data-bare className="relative bg-slate">
+        <LakeRooms />
+        <ContactBand />
+      </div>
+    );
+  const now = placeText(stop, floor);
   return (
     <Window id="walk" scene="walk" label="Great room and balcony" pin={lane} onProgress={(v) => (p.current = v)} className="text-stone" bare>
       <div ref={root}>
@@ -147,7 +160,7 @@ export function WalkHome() {
             {end && <Words as="h2" text="Come and see the light for yourself" delay={0.5} className="t-xl" />}
             <div className="flex flex-col items-start gap-5">
               <div className="flex shrink-0 flex-col items-start gap-5 md:flex-row md:items-center md:gap-4">
-                <PageLink href={`/visit?floor=${floor}`} className="cta shrink-0">Book a visit</PageLink>
+                <PageLink href={`${CONTACT.href}?floor=${floor}`} className="cta shrink-0">{CONTACT.label}</PageLink>
                 <PageLink href={homeLink()} className="ghost shrink-0">Walk through all rooms</PageLink>
               </div>
               <p className="max-w-[36ch]">{end && ready ? `Today the sun sets at ${genevaSunset()} over the lake. The best time to arrive is one hour before.` : ""}</p>

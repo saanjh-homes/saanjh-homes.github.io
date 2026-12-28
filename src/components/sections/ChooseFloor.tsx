@@ -82,7 +82,7 @@ export function ChooseFloor() {
   };
 
   return (
-    <SceneSection id="floors" mode="floors" label="Choose a floor" pin={4} onProgress={(p) => director.setScrollFloor(1 + p * 39)}>
+    <SceneSection id="floors" mode="floors" label="Choose a floor" pin={4} stops="0 1" onProgress={(p) => director.setScrollFloor(1 + p * 39)}>
       <div className={`shell flex h-full flex-col justify-end pb-5 transition-opacity duration-500 ${open ? "pointer-events-none opacity-0" : ""} wide:flex-row wide:items-center wide:justify-between wide:pb-0 wide:pt-[72px] short:pt-0`} inert={open} onPointerMove={(e) => point(e, false)} onClick={(e) => point(e, true)} onPointerLeave={() => director.setHoverFloor(0)}>
         <div className="flex max-w-[400px] flex-col gap-3 wide:w-[29vw]">
           <RevealText as="h2" className="t-xl narrow:sr-only short:sr-only">Choose a floor</RevealText>

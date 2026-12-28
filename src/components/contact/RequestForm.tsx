@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { CARS } from "@/data/cars";
+import { COUNTRIES } from "@/data/countries";
 import { groupOf, type HomeKey } from "@/data/floors";
 import { HOMES } from "@/data/homes";
 import { checkRequest, type RequestErrors, type RequestInput, type Topic } from "@/lib/request";
@@ -19,6 +20,17 @@ function Field({ id, name, label, error, optional, ...rest }: { id: string; name
     <div>
       <label htmlFor={id} className="block text-[15px]">{label}{optional && <span className="text-ink/70"> (optional)</span>}</label>
       <input id={id} name={name} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} className={`${FIELD} min-h-12 ${error ? "border-[#9a2f1d]" : "border-ink/40"}`} {...rest} />
+      {error && <p id={`${id}-error`} className="mt-1.5 text-[15px] text-[#8a2616]">{error}</p>}
+    </div>
+  );
+}
+
+/** the same line as a field, with a list to choose from */
+function Choice({ id, name, label, error, children, ...rest }: { id: string; name: string; label: string; error?: string; children: ReactNode } & ComponentProps<"select">) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-[15px]">{label}</label>
+      <select id={id} name={name} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} className={`${FIELD} min-h-12 text-ellipsis [color-scheme:light] ${error ? "border-[#9a2f1d]" : "border-ink/40"}`} {...rest}>{children}</select>
       {error && <p id={`${id}-error`} className="mt-1.5 text-[15px] text-[#8a2616]">{error}</p>}
     </div>
   );
@@ -54,7 +66,7 @@ export function RequestForm({ topic, home, floor = 0, car, onFilled, onSent, cla
   const filled = (form: HTMLFormElement) => {
     if (!onFilled) return;
     const v = Object.fromEntries(new FormData(form)) as Record<string, string>;
-    const parts = [v.name?.trim().length > 1, /@.+\./.test(v.email ?? ""), !!v.phone?.trim(), !!v.home, v.message?.trim().length > 1];
+    const parts = [v.name?.trim().length > 1, /@.+\./.test(v.email ?? ""), !!v.country, v.city?.trim().length > 1, !!v.phone?.trim(), !!v.home, v.message?.trim().length > 1];
     onFilled(parts.filter(Boolean).length / parts.length);
   };
   const send = async (e: FormEvent<HTMLFormElement>) => {
@@ -100,20 +112,22 @@ export function RequestForm({ topic, home, floor = 0, car, onFilled, onSent, cla
       <div className="grid gap-6 md:grid-cols-2">
         <Field id={`${id}-name`} name="name" label="Your name" autoComplete="name" error={errors.name} />
         <Field id={`${id}-email`} name="email" label="Email" type="email" inputMode="email" autoComplete="email" error={errors.email} />
+        <Choice id={`${id}-country`} name="country" label="Your country or region" autoComplete="country-name" defaultValue="" error={errors.country}>
+          <option value="">Please choose</option>
+          {COUNTRIES.map((c) => <option key={c}>{c}</option>)}
+        </Choice>
+        <Field id={`${id}-city`} name="city" label="Your city" autoComplete="address-level2" error={errors.city} />
         <Field id={`${id}-phone`} name="phone" label="Phone" type="tel" autoComplete="tel" optional />
-        <div>
-          <label htmlFor={`${id}-home`} className="block text-[15px]">Which home do you like?</label>
-          <select id={`${id}-home`} name="home" defaultValue={own ? HOMES.find((h) => h.key === own)?.name : ""} className={`${FIELD} min-h-12 border-ink/40 [color-scheme:light]`}>
-            <option value="">Not sure yet</option>
-            {HOMES.map((h) => (
-              <option key={h.key} value={h.name}>{h.name}, floors {h.from} to {h.to}</option>
-            ))}
-          </select>
-        </div>
+        <Choice id={`${id}-home`} name="home" label="Which home do you like?" defaultValue={own ? HOMES.find((h) => h.key === own)?.name : ""}>
+          <option value="">Not sure yet</option>
+          {HOMES.map((h) => (
+            <option key={h.key} value={h.name}>{h.name}, floors {h.from} to {h.to}</option>
+          ))}
+        </Choice>
       </div>
       <div>
         <label htmlFor={`${id}-message`} className="block text-[15px]">{words.message}{topic !== "contact" && <span className="text-ink/70"> (optional)</span>}</label>
-        <textarea id={`${id}-message`} name="message" rows={3} aria-invalid={!!errors.message} aria-describedby={errors.message ? `${id}-message-error` : undefined} defaultValue={auto ? `I would like to know more about the ${auto.name} in ${auto.paint}.` : floor ? `I am interested in floor ${floor}.` : ""} className={`${FIELD} resize-y ${errors.message ? "border-[#9a2f1d]" : "border-ink/40"}`} />
+        <textarea id={`${id}-message`} name="message" rows={2} aria-invalid={!!errors.message} aria-describedby={errors.message ? `${id}-message-error` : undefined} defaultValue={auto ? `I would like to know more about the ${auto.name} in ${auto.paint}.` : floor ? `I am interested in floor ${floor}.` : ""} className={`${FIELD} resize-y ${errors.message ? "border-[#9a2f1d]" : "border-ink/40"}`} />
         {errors.message && <p id={`${id}-message-error`} className="mt-1.5 text-[15px] text-[#8a2616]">{errors.message}</p>}
       </div>
       {/* for robots only, people never see it */}

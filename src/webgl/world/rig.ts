@@ -36,14 +36,14 @@ export function glide(s: Soft, to: number, calm: number, max: number, push: numb
   }
   return s.v;
 }
-/** metres in a second on the way to another room: a calm person */
-const PACE = 1.12;
+/** metres in a second on the way to another room */
+const PACE = 1.7;
 /** the scroll can make the walk a little faster than its own time, not more */
 const BRISK = 1.22;
 /** after the scroll has stopped the visitor walks on for at most this many seconds */
-const REACH = 2.4;
+const REACH = 3;
 /** seconds with the last view before the page can go on */
-const STAY = 2.6;
+const STAY = 1.6;
 
 /**
  * The head of the visitor. Three ways to move it, never two at once:
@@ -276,11 +276,11 @@ export class Rig {
     const [, , dir] = this.along(f, f.s.v);
     const ahead_ = f.follow && rest > 1.5;
     const goal = f.yaw.v + wrap((ahead_ ? dir : f.end.yaw) - f.yaw.v);
-    glide(f.yaw, goal, 0.62, 64, 130, dt);
+    glide(f.yaw, goal, 0.55, 82, 180, dt);
     // first the head turns, then the feet follow
     const off = f.follow ? Math.abs(wrap(dir - f.yaw.v)) : 0;
     const pace = PACE * (rest > 1 ? 1 - 0.9 * soften((off - 28) / 60) : 1);
-    glide(f.s, L, 0.9, Math.max(0.1, pace), 1.1, dt);
+    glide(f.s, L, 0.8, Math.max(0.1, pace), 1.7, dt);
     const [x, y] = this.along(f, f.s.v);
     const e = L > 0.05 ? soften(f.s.v / L) : 1;
     Object.assign(o, { x, y, z: f.from.z + (f.end.z - f.from.z) * e, yaw: f.yaw.v });
@@ -322,7 +322,7 @@ export class Rig {
         // the page has already scrolled past the walk: show its first or last picture
         this.world.dissolve();
         this.arrive();
-      } else glide(this.pace, this.want * T, 1, BRISK, 1.15, dt);
+      } else glide(this.pace, this.want * T, 0.9, BRISK, 1.5, dt);
       this.stood = this.pace.v > T - 0.35 ? this.stood + dt : 0;
       this.progress = this.pace.v / T;
       this.track.at(this.progress, o);
@@ -334,7 +334,7 @@ export class Rig {
     const lean = this.calm ? 0 : this.mode === "walk" ? 1 : this.mode === "above" ? (1 - this.down) * 0.35 : 0;
     this.lean.x = damp(this.lean.x, this.leanTo.x * lean, 2.6, dt);
     this.lean.y = damp(this.lean.y, this.leanTo.y * lean, 2.6, dt);
-    const k = this.mode === "free" ? 60 : f ? 14 : this.mode === "walk" || this.mode === "above" ? 9 : 7;
+    const k = this.mode === "free" ? 60 : f ? 14 : this.mode === "walk" ? 13 : this.mode === "above" ? 9 : 7;
     v.x = damp(v.x, o.x, k, dt);
     v.y = damp(v.y, o.y, k, dt);
     v.z = damp(v.z, o.z, k, dt);

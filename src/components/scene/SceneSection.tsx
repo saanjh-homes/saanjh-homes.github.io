@@ -3,13 +3,13 @@ import { useRef, type ReactNode } from "react";
 import { director, ui, type Mode } from "@/lib/director";
 import { ScrollTrigger, useGSAP } from "@/lib/gsap";
 
-type Props = { id: string; mode: Mode; label: string; pin?: number; className?: string; children: ReactNode; onProgress?: (p: number) => void };
+type Props = { id: string; mode: Mode; label: string; pin?: number; /** where the page arrows stop, parts of the held scroll */ stops?: string; className?: string; children: ReactNode; onProgress?: (p: number) => void };
 
 /**
  * A section that stands in front of the living scene. While it fills most of the screen it tells the scene what to show.
  * With `pin` it stays in place for that many screen heights, and the scroll drives the scene.
  */
-export function SceneSection({ id, mode, label, pin = 0, className = "", children, onProgress }: Props) {
+export function SceneSection({ id, mode, label, pin = 0, stops, className = "", children, onProgress }: Props) {
   const ref = useRef<HTMLElement>(null);
   const tone = ui.use((s) => s.tone);
   useGSAP(() => {
@@ -37,7 +37,7 @@ export function SceneSection({ id, mode, label, pin = 0, className = "", childre
     });
   }, []);
   return (
-    <section ref={ref} id={id} aria-label={label} className={`h-screen-s relative overflow-hidden transition-colors duration-1000 ${tone === "dark" ? "text-ink" : "text-stone"} ${className}`}>
+    <section ref={ref} id={id} data-stops={stops} aria-label={label} className={`h-screen-s relative overflow-hidden transition-colors duration-1000 ${tone === "dark" ? "text-ink" : "text-stone"} ${className}`}>
       {children}
     </section>
   );

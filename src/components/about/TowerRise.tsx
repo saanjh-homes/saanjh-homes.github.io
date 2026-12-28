@@ -48,7 +48,7 @@ export function TowerRise() {
   };
   const now = STEPS[step];
   return (
-    <section ref={root} aria-label="How the tower is made" className="relative" style={{ height: "520svh" }}>
+    <section ref={root} data-stops={[0, ...STEPS.map((s) => s.from + 0.07)].join(" ")} aria-label="How the tower is made" className="relative" style={{ height: "520svh" }}>
       <div className="sticky top-0 h-screen-s overflow-hidden">
         <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(60%_70%_at_64%_46%,#3d4a5c,transparent)]" />
         <Tower className="absolute inset-0" label="The tower grows from the garden to the roof" pose={{ floors: [1, 40], built: 0, span: 84, look: 20 }} follow={follow} idle={0} still={{ name: "about", wide: 0.28 }}>

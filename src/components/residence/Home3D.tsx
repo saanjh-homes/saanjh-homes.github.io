@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointer } from "react";
 import { MiniPlan } from "./MiniPlan";
 import { WayLine } from "./WayLine";
-import { PageLink } from "@/components/layout/Curtain";
 import { Words } from "@/components/ui/Reveal";
 import { Rising } from "@/components/ui/Rising";
 import { ICONS, MODES, Segments } from "@/components/ui/Segments";
@@ -15,10 +14,11 @@ import { BackToTower } from "./BackToTower";
 import { PriceButton } from "@/components/contact/PriceButton";
 import { whenAwake } from "@/lib/awake";
 import { ScrollTrigger, gsap, prefersReduced, useGSAP } from "@/lib/gsap";
+import { ownStops, takeArrows } from "@/lib/parts";
 import { useQuery } from "@/lib/query";
 import { lockScroll as lock, placeScroll, waitAt } from "@/lib/scroll";
 import { homeLink, pickFloor, tour, type View } from "@/lib/tour";
-import { ROOM_POSE, nextSpots, placeAt, type Stop } from "@/webgl/world/path";
+import { ROOM_POSE, nextSpots, perSecond, placeAt, type Stop } from "@/webgl/world/path";
 import { glide } from "@/webgl/world/rig";
 import { EYE } from "@/webgl/world/rooms";
 import { wayOf } from "@/webgl/world/ways";
@@ -30,9 +30,8 @@ const walkNow = () => wayOf(tour.get().floor).full;
  * One second of walking is always the same small piece of scroll. `at` = the scroll for a part of the walk, 0 to 1.
  */
 const lane = () => {
-  const small = window.innerWidth < 760;
   const down = window.innerHeight * 0.9;
-  const way = walkNow().time * (small ? 120 : 190);
+  const way = walkNow().time * perSecond();
   const total = down + way + window.innerHeight * 0.6;
   return { total, down: down / total, way: way / total, at: (q: number) => (down + way * q) / total };
 };
@@ -139,7 +138,7 @@ export function Home3D() {
       if (p > 0.0004 && p < down && performance.now() - last.current.time > 260) scrollTo(last.current.dir > 0 ? down * 1.002 : 0);
       const want = Math.min(1, progress.current / down);
       if (rig.calm) crane.current = { v: want, speed: 0 };
-      const k = rig.calm ? want : glide(crane.current, want, 1.1, 0.25, 0.2, dt);
+      const k = rig.calm ? want : glide(crane.current, want, 1, 0.36, 0.34, dt);
       if (k > 0.9992 && p >= down) {
         rig.descend(1, startAt(), "walk");
         cut(w, 1);
@@ -201,7 +200,7 @@ export function Home3D() {
         const c = crane.current;
         gsap.to(c, {
           v: 1,
-          duration: prefersReduced() ? 0.01 : 4.6 * (1 - c.v * 0.6),
+          duration: prefersReduced() ? 0.01 : 3.6 * (1 - c.v * 0.6),
           ease: "sine.inOut",
           onUpdate: () => {
             w.rig.descend(Math.min(0.9999, c.v), end, "look");
@@ -231,7 +230,7 @@ export function Home3D() {
     const c = (crane.current = { v: 1, speed: 0 });
     gsap.to(c, {
       v: 0,
-      duration: prefersReduced() ? 0.01 : 4.2,
+      duration: prefersReduced() ? 0.01 : 3.4,
       ease: "sine.inOut",
       onUpdate: () => {
         w.rig.descend(Math.min(0.9999, c.v), p, "look");
@@ -280,6 +279,37 @@ export function Home3D() {
     tour.set({ view: "look" });
     w.rig.setMode("look");
   }, [enter, live]);
+  // the page arrows: from above into the home, then room by room. Looking around with the mouse they go to the room before and the next one
+  useEffect(() => {
+    const onward = (s: Stop) => {
+      const w = live.current;
+      // a second click while the camera still comes down: he has arrived
+      if (w && !busy.current && w.rig.mode === "above") {
+        w.rig.descend(1, startAt(), "walk");
+        cut(w, 1);
+      }
+      leap(s);
+    };
+    const off = ownStops("home3d", ({ from, length }) => {
+      const { down, at } = lane();
+      const [, ...rooms] = walkNow().stops;
+      return [{ y: from }, { y: from + length * down * 1.002 }, ...rooms.map((s) => ({ y: from + length * at(Math.min(0.999, s.at)), go: () => onward(s) }))];
+    });
+    const free = takeArrows((dir) => {
+      const s = tour.get();
+      if (s.view !== "look") return false;
+      const ids = walkNow().stops.map((q) => q.id);
+      const next = ids[ids.indexOf(s.stop) + dir];
+      if (next) enter(next);
+      else if (dir < 0) rise();
+      else walk();
+      return true;
+    });
+    return () => {
+      off();
+      free();
+    };
+  });
   const choose = (m: View) => (m === "walk" ? walk() : m === "look" ? look() : tour.get().view !== "above" && rise());
 
   const frame = (w: World) => {
@@ -486,7 +516,6 @@ export function Home3D() {
         </ul>
         <div className="mt-auto flex items-center justify-between gap-3 pt-2 text-[14px]">
           <PriceButton floor={floor} className="link text-lamp" />
-          <PageLink href={`/visit?floor=${floor}`} className="link shrink-0">Book a visit</PageLink>
         </div>
       </aside>
     </section>

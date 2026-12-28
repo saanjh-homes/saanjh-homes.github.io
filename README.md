@@ -1,10 +1,53 @@
-# Saanjh website, version 3
+# Saanjh
 
-Next.js, TypeScript, Tailwind CSS, GSAP and Three.js.
+**Forty homes above Lake Geneva, one on each floor.** A website where you see the tower in the weather and at the hour of your own city, choose a floor, fly to it and walk through the home in 3D.
+
+**[Open the live preview](https://saanjh-homes.github.io)**
+
+[![The Saanjh tower at sunset above Lake Geneva](public/scene/share.jpg)](https://saanjh-homes.github.io)
+
+This is a preview. Name, texts, sizes and people are drafts, all pictures are computer images.
+
+## What you can do on the site
+
+- **See the tower live.** Sun, rain, snow, fog, lightning, moon and stars follow the real weather and the clock of your city. You can also choose them yourself.
+- **Choose one of 40 floors.** Scroll, point at the tower or use the slider. The camera flies to the floor and the ceiling lifts off.
+- **Walk through the home.** Three ways: "Walk" follows the scroll, "Look around" follows the mouse or the finger, "From above" shows the whole floor.
+- **Compare eight interiors.** Every five floors have their own rooms, materials and light, from morning to night.
+- **Visit the park and the cars.** Parking, garden with the fountain, planted terraces, pool, and five cars to turn in 3D.
+- **Move with two arrows.** On every page they go one part up or down, in the 3D home from room to room.
+- **Ask a question.** One contact form for pricing, a visit or a message, on its own page and as a popup.
+
+It works on phone, tablet and computer. Without 3D graphics, or with "reduce motion", visitors get finished pictures and a calm page.
+
+## The eight homes
+
+| [<img src="public/img/share/garden.jpg" width="210" alt="The great room of the Garden home">](https://saanjh-homes.github.io/homes/garden/) | [<img src="public/img/share/timber.jpg" width="210" alt="The great room of the Timber home">](https://saanjh-homes.github.io/homes/timber/) | [<img src="public/img/share/wave.jpg" width="210" alt="The great room of the Wave home">](https://saanjh-homes.github.io/homes/wave/) | [<img src="public/img/share/pool.jpg" width="210" alt="The great room of the Pool home">](https://saanjh-homes.github.io/homes/pool/) |
+|---|---|---|---|
+| **Garden**, floors 1 to 5 | **Timber**, floors 6 to 10 | **Wave**, floors 11 to 15 | **Pool**, floors 16 to 20 |
+| [<img src="public/img/share/stone.jpg" width="210" alt="The great room of the Stone home">](https://saanjh-homes.github.io/homes/stone/) | [<img src="public/img/share/horizon.jpg" width="210" alt="The great room of the Horizon home">](https://saanjh-homes.github.io/homes/horizon/) | [<img src="public/img/share/sky.jpg" width="210" alt="The great room of the Sky home">](https://saanjh-homes.github.io/homes/sky/) | [<img src="public/img/share/crown.jpg" width="210" alt="The great room of the Crown home">](https://saanjh-homes.github.io/homes/crown/) |
+| **Stone**, floors 21 to 25 | **Horizon**, floors 26 to 30 | **Sky**, floors 31 to 35 | **Crown**, floors 36 to 40 |
+
+## What is new
+
+**28 December 2026**
+- Two arrow buttons on every page to go one part up or down.
+- One contact page instead of "Contact" and "Book a visit". The form asks for country and city. Old links to `/visit` still work.
+- The walks through the homes are twice as fast, and the eight homes on the homepage need less scrolling.
+- The year in the footer changes by itself.
+
+**27 December 2026**
+- New pages: the eight homes, About us, Contact, Terms, Privacy.
+- New look: the rooms of the eight homes behind the windows of the 3D tower, finer materials and light in the homes, softer light in the car hall.
+- Fixes for phones: controls of the 3D home on a phone held sideways, answers of the forms, faster way back to the tower.
+
+## Built with
+
+Next.js 16, React 19, TypeScript, Tailwind CSS 4, Three.js, GSAP with ScrollTrigger, and Lenis. The homepage view, the homes, the park and the cars were made in Blender, the 3D tower of the other pages is drawn from code.
 
 ## Start it on your computer
 
-You need Node.js 20.9 or newer (check with `node -v`). Open a terminal in this folder:
+You need Node.js 20.9 or newer (check with `node -v`).
 
 ```bash
 npm install
@@ -13,46 +56,41 @@ npm run dev
 
 Then open http://localhost:3000. Stop it with Ctrl + C.
 
-Check the code (TypeScript and ESLint, must be clean before every commit):
-
-```bash
-npm run check
-```
-
-Check the finished version, as visitors will get it:
-
-```bash
-npm run build
-npm start
-```
-
-### Put it live on GitHub Pages
-
-Live: https://saanjh-homes.github.io
-
-```bash
-npm run github
-```
-
-This sends the project to GitHub, which builds the site and puts it live a few minutes later. GitHub Pages only serves files, so there the browser asks Open-Meteo for the weather itself, and the forms check everything but cannot send. Search engines are kept out of this preview. For the full version use a host that runs Node.
-
-### Styles
-
-Change styles in `src/app/globals.css` or with Tailwind classes in the components. `npm run dev` and `npm run build` turn them into `src/app/styles.css`, so do not edit that file by hand.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the site for working on it |
+| `npm run check` | TypeScript and ESLint, must be clean before every commit |
+| `npm run build`, then `npm start` | The finished version for a host that runs Node, as visitors will get it |
+| `npm run build:github` | The finished version as plain files in the folder `out`, for GitHub Pages |
+| `npm run github` | Sends the project to this repository and puts it live |
 
 If the weather always shows "Clear" for Geneva, the program that started the server is not allowed to use the internet. Start it in the normal Terminal app.
 
+## Put it live
+
+```bash
+npm run github -- "What has changed"
+```
+
+This copies the project to the upload folder `saanjh-homes.github.io` beside this one, commits it and pushes it. GitHub then builds the site and puts it live in about two minutes (`.github/workflows/deploy.yml`). If the terminal is not signed in to GitHub, open the upload folder in GitHub Desktop and press "Push origin".
+
+GitHub Pages only serves files, so this preview is a little different from the full version:
+
+| | GitHub Pages (preview) | Host with Node (full version) |
+|---|---|---|
+| Weather | The browser asks Open-Meteo itself, for the main city of the time zone | The server asks, for the city of the connection |
+| Forms | Check everything, but cannot send. They say so | Send to `REQUEST_WEBHOOK_URL` |
+| Search engines | Kept out | Let in as soon as `NEXT_PUBLIC_SITE_URL` is set |
+
 ## Settings
 
-Copy `.env.example` to `.env.local` and fill in what you have. The site also works without them.
+Only for the full version. Copy `.env.example` to `.env.local` and fill in what you have. The site also works without them. Never commit `.env.local`.
 
 | Name | What it does | Without it |
 |---|---|---|
 | `OPENWEATHER_API_KEY` | Live weather from OpenWeather | Open-Meteo is used. Its free service is for non-commercial use only, so set the key before launch |
-| `REQUEST_WEBHOOK_URL` | Address that receives price questions, visits and messages as JSON. `topic` says which one it is. The old name `VISIT_WEBHOOK_URL` still works | The forms check everything, then say that they are not connected yet |
+| `REQUEST_WEBHOOK_URL` | Address that receives price questions, visits and messages as JSON, always with `country` and `city`. `topic` says which one it is. The old name `VISIT_WEBHOOK_URL` still works | The forms check everything, then say that they are not connected yet |
 | `NEXT_PUBLIC_SITE_URL` | The real web address | Search engines are kept out (`robots.txt`) |
-
-On your own computer the site takes the main city of your time zone. On Vercel or Netlify it takes the city of the visitor's connection.
 
 ## Pages
 
@@ -64,16 +102,15 @@ On your own computer the site takes the main city of your time zone. On Vercel o
 | `/residence` | The home of the chosen floor in 3D: "Walk" (follows the scroll), "Look around" (mouse or finger), "From above". "Exit walk" and Escape leave the walk at any point, "Back to tower" goes home. No menu here. `/residence?floor=7&room=library` opens a floor and a room |
 | `/cars` | Five original cars in 3D. `/cars?car=coupe` opens a car directly |
 | `/about` | The tower grows floor by floor with the scroll, eight kinds of light, the park, the three builders (`src/data/builders.ts`) |
-| `/contact` | Message form. Every filled field lights eight floors of the tower |
-| `/visit` | Visit form. `/visit?floor=7` keeps the chosen floor |
-| `/terms`, `/privacy` | Drafts in `src/data/legal.ts`. A lawyer of the client has to check them |
+| `/contact` | The main form: a question, pricing or a visit. Every filled field lights more floors of the tower. `/contact?floor=7` keeps the chosen floor. The old address `/visit` leads here |
+| `/terms`, `/privacy` | Drafts, the words are in `src/data/legal.ts` |
 
 ## Where things are
 
 ```
 src/app              pages, weather and form routes, sitemap
-src/components       sections, rooms, cars, menu
-src/components/homes, about, contact, legal   the pages from 27 December 2026
+src/components       sections, rooms, cars, menu, arrow buttons
+src/components/homes, about, contact, legal   the parts of these pages
 src/components/tower the 3D tower of these pages
 src/components/world the 3D layer behind the homepage, the control for time of day and weather
 src/components/ui    small parts: loader, way of the sun, row of choices, weather icons, text animation
@@ -91,7 +128,19 @@ public/img           room, floor and car pictures as AVIF in four widths, `img/g
 public/video         the garden film (wide and upright, no sound)
 ```
 
-## How the living view works
+Some notes below name files in `v3/website-tools`, `v3/renders` or `v3/3d-models`. These are the Blender files and tools of the project. They are not in this repository.
+
+## Changing texts, styles and pictures
+
+- **Texts:** all words, names, floors and rooms are in `src/data`.
+- **Styles:** `src/app/globals.css`, or Tailwind classes in the components. `npm run dev` and `npm run build` turn them into `src/app/styles.css`, so do not edit that file by hand.
+- **Pictures:** pages use AVIF in four widths. Put the new PNG in `v3/renders/pictures`, then run `node pictures.mjs` in `v3/website-tools`.
+- Next.js keeps finished copies of pictures. If you replace a picture and still see the old one, give the new file a new name, or stop the site and delete the `.next` folder.
+
+## How it works
+
+<details>
+<summary><b>The living view of the homepage</b></summary>
 
 The tower is not a flat photo. Every light and weather was rendered in Blender from the same camera. The graphics card mixes these pictures and draws rain, snow, fog, lightning, moon, stars, wind in the trees and the chosen floors on top. Two small data maps say how far away each point is and which floor it belongs to.
 
@@ -102,13 +151,16 @@ The tower is not a flat photo. Every light and weather was rendered in Blender f
 
 If the Blender camera of the homepage changes, `shaders/common.ts`, `webgl/camera.ts`, `webgl/world/pictures.ts`, `webgl/world/flight.ts` and the pictures in `public/scene` must change together (`v3/website-tools/bake_site.py`).
 
-## How the 3D home works
+</details>
+
+<details>
+<summary><b>The 3D homes, the tower and the park</b></summary>
 
 The homes are real 3D models, not a set of pictures. You can stand anywhere in them. There are eight interiors, one for each group of five floors: Garden (1 to 5), Timber (6 to 10), Wave (11 to 15), Pool (16 to 20, the home of floor 18), Stone (21 to 25), Horizon (26 to 30), Sky (31 to 35) and Crown (36 to 40). Walls, doors and glass are the same, everything inside is different.
 
 - **Light.** Five lights were calculated in Blender for every wall, floor and piece of furniture: morning sun, afternoon sun, evening sun, open sky, lamps. The browser mixes them, so every hour of the day has real shadows and real reflected light. `src/webgl/world/light.ts` holds the strength of each light for each hour.
-- **Moving.** `rig.ts` is the head of the visitor. Only one way of moving is active at a time: the scroll, the mouse, a flight, or the view from above. `walks.ts` holds the walks (`FULL_WALK` for `/residence`, `LAKE_WALK` for the homepage). It is written by `v3/website-tools/world/walk.mjs`, which finds the way through the real doors, never closer than 25 cm to a wall or a chair and never faster than 1 metre per second: do not edit it by hand. `path.ts` holds the best place to stand in each room and the free ways between two rooms.
-- **Scroll and speed.** One second of walking is always the same piece of scroll (190 px, 120 px on a phone). The scroll only says where to go, the visitor walks there at his own pace and starts and stops softly (`glide` in `rig.ts`). A very strong scroll changes the picture softly instead of running through the rooms.
+- **Moving.** `rig.ts` is the head of the visitor. Only one way of moving is active at a time: the scroll, the mouse, a flight, or the view from above. `walks.ts` holds the walks (`FULL_WALK` for `/residence`, `LAKE_WALK` for the homepage). It is written by `v3/website-tools/world/walk.mjs`, which finds the way through the real doors, never closer than 25 cm to a wall or a chair and never faster than 1 metre per second: do not edit it by hand. The site plays the walks twice as fast: `HURRY` in `path.ts` is the one number for all of them. `path.ts` holds the best place to stand in each room and the free ways between two rooms.
+- **Scroll and speed.** One second of walking is always the same piece of scroll (110 px, 72 px on a phone: `perSecond` in `path.ts`). The scroll only says where to go, the visitor walks there at his own pace and starts and stops softly (`glide` in `rig.ts`). A very strong scroll changes the picture softly instead of running through the rooms.
 - **The floor.** `tour.floor` is the one place that knows the chosen floor. Every page reads it from there. `homeOf(floor)` in `data/floors.ts` gives the interior. `floorNote()` names the interior on screen, `homeLead()` says the size. If the visitor changes to a floor with another interior, the old rooms leave the memory and the new ones load (`HomeWorld.move`).
 - **Time of day and weather.** `SkyControl.tsx` is the only control. Both glide in the 3D home, in the flights and in the places outside. Clouds, rain, snow, fog and lightning are five numbers (`tourSky` in `lib/tour.ts`).
 - **Room look.** Finer plaster, cloth with yarn and nap, wide soft contact shadows, calmer pools, lamps also by day. When the camera stands still, twelve slightly moved pictures are added up (`gather` in `world/post.ts`), so lines are clean. The eye gets used to dark and bright rooms (`getUsedTo` in `HomeWorld.ts`). Phones get a lighter version without the fine plaster, the contact shadows and the added pictures.
@@ -117,28 +169,29 @@ The homes are real 3D models, not a set of pictures. You can stand anywhere in t
 - **Flight to a floor.** `flight.ts`. The picture of the tower and the picture of the chosen five floors keep their depth, so the camera really moves through them. In front of the terraces they change into the 3D home, then the ceiling lifts off.
 - **The park.** `Places.tsx` with the words in `data/places.ts`. The section stays on screen until all four slides were shown, one slide for each step of the scroll, then the page goes on. No 3D here: three pictures and one film, all made from the Blender model of the building in the same evening light. A strong scroll cannot skip a slide, a real jump (End key, browser back) can. The film (`ui/Film.tsx`) has no buttons and no sound. With less motion, calm view or data saving its first picture stays.
 - **Eight homes.** `HomeSlider.tsx` holds the screen (ScrollTrigger `homes`) until every home was shown. `EACH` = scroll for one home, `REST` = seconds each one stands still. Screens lower than 560 px get a usual slider.
+- **Arrow buttons.** `PageArrows.tsx` stands on every page, `lib/parts.ts` finds the next part: the top of each section, and inside a held section the places named in `data-stops`. In the 3D home the arrows go from room to room.
 - **No menu bar.** `Header.tsx` hides it while a part with `data-bare` is at the top of the screen (`bare` in `Window.tsx`).
 - **Last section.** `WalkHome.tsx`: only the great room and the balcony, also in its choice of places. The other rooms are on `/residence`.
 - **Weak devices.** Phones and computers with little memory get smaller pictures. If a device is slow, the picture gets a little smaller while the camera moves and sharp again when it stands. Without 3D graphics the site shows finished pictures of the rooms and places.
 
 To change a text, a stop on the walk or the direction in which a place is shown, edit `src/data`, `path.ts` and the list of places in `walk.mjs`. To change walls or furniture, the home must be calculated again: see `v3/website-tools/world/README.md`.
 
+</details>
+
 ## Page speed
 
-Measured with Lighthouse on the finished build on 27 December 2026: phone 91 (3D home) to 100, computer 98 to 100, on every page. It works because text and a finished picture are there at once and everything heavy waits for the visitor (`src/lib/awake.ts`, `src/components/ui/Later.tsx`). The 3D itself is therefore not part of the number: it loads a moment later, 3 to 10 MB. SEO shows 63 to 69 until `NEXT_PUBLIC_SITE_URL` is set, with an address it is 100.
+Measured with Lighthouse on the finished build on 28 December 2026: phone 91 (3D home) to 100, computer 98 to 100, on every page. It works because text and a finished picture are there at once and everything heavy waits for the visitor (`src/lib/awake.ts`, `src/components/ui/Later.tsx`). The 3D itself is therefore not part of the number: it loads a moment later, 3 to 10 MB. SEO shows 63 to 69 until `NEXT_PUBLIC_SITE_URL` is set, with an address it is 100.
 
 Measure again: `npm run build`, `npx next start -p 3200`, then `npx lighthouse http://localhost:3200/`. Never measure `npm run dev`.
 
-## Changing a picture
-
-Pages use AVIF. Put the new PNG in `v3/renders/pictures`, run `node pictures.mjs` in `v3/website-tools`.
-
-Next.js keeps finished copies of pictures. If you replace a picture and still see the old one, give the new file a new name, or stop the site and delete the `.next` folder.
-
 ## Before launch
 
-- The name and all texts are drafts, also the terms and the privacy policy: the lawyer of the client has to check them. Company name, address and email: `SITE.company` in `src/data/site.ts`.
-- The three builders on "About us" are placeholders: "Lorem ipsum" names and drawn figures. Real names, photos and texts of the client replace them: `src/data/builders.ts`, photos in `v3/renders/pictures/builders` (upright, 4:5), then `node pictures.mjs builders`.
-- No prices are shown. "Contact us for pricing" opens the form.
-- `public/scene/moon.webp` comes from a Moon map whose source file does not name its author. Replace it with the NASA CGI Moon Kit map and add the credit.
-- Weather services ask for a credit. It is in the footer.
+- [ ] Name, logo, texts and sizes are confirmed. Company name, address and email are in `SITE.company` in `src/data/site.ts`.
+- [ ] Terms and privacy policy had a legal check.
+- [ ] The three builders on "About us" are real people. Now they are placeholders: "Lorem ipsum" names and drawn figures. Words in `src/data/builders.ts`, photos in `v3/renders/pictures/builders` (upright, 4:5), then `node pictures.mjs builders`.
+- [ ] The forms are connected (`REQUEST_WEBHOOK_URL`) and the weather has its key (`OPENWEATHER_API_KEY`).
+- [ ] The real web address is set (`NEXT_PUBLIC_SITE_URL`).
+- [ ] `public/scene/moon.webp` is replaced with the NASA CGI Moon Kit map, with its credit. The source of the present map does not name its author.
+- [ ] The site was tested on real phones and in Safari.
+
+No prices are shown on the site. "Contact us for pricing" opens the form. Weather data comes from Open-Meteo and OpenWeather, the credit is in the footer.

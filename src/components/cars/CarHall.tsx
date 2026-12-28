@@ -6,7 +6,6 @@ import { PriceButton } from "@/components/contact/PriceButton";
 import { whenAwake } from "@/lib/awake";
 import { gsap, prefersReduced } from "@/lib/gsap";
 import { readQuery, useQuery } from "@/lib/query";
-import { PageLink } from "@/components/layout/Curtain";
 import type { CarStage } from "@/webgl/CarStage";
 
 const START: Record<string, number> = { coupe: 0.62, hybrid: 0.7, suv: 0.62, wedge: 0.55, track: 0.66 };
@@ -191,7 +190,6 @@ export function CarHall() {
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-7 gap-y-2">
             <PriceButton car={car.id} />
-            <PageLink href={`/visit?car=${car.id}`} className="link">See it on a visit</PageLink>
           </div>
         </div>
         <div className="pointer-events-auto flex w-full flex-col gap-3 md:w-[286px]">

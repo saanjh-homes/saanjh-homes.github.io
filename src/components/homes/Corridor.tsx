@@ -52,7 +52,7 @@ export function Corridor({ shots, title, floor }: { shots: Shot[]; title: string
   );
   const now = shots[at];
   return (
-    <section ref={root} aria-label={title} className="relative bg-deep" style={{ height: `${shots.length * 85 + 60}svh` }}>
+    <section ref={root} data-stops={shots.map((_, i) => (i / (last + 0.5)).toFixed(4)).join(" ")} aria-label={title} className="relative bg-deep" style={{ height: `${shots.length * 85 + 60}svh` }}>
       <div className="sticky top-0 h-screen-s overflow-hidden [perspective:1150px]">
         {/* the light at the end of the corridor */}
         <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(38%_44%_at_50%_44%,rgb(255_194_122/0.16),transparent)]" />

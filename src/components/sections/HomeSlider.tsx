@@ -21,9 +21,9 @@ const FACTS = [
 ];
 const N = HOMES.length;
 /** how much scroll belongs to one home, in screen heights */
-const EACH = () => (window.innerWidth < 760 ? 0.5 : 0.6);
+const EACH = () => (window.innerWidth < 760 ? 0.34 : 0.4);
 /** seconds in which every home stands still before the scroll takes the next one */
-const REST = 0.4;
+const REST = 0.2;
 const between = (a: number, b: number, v: number) => Math.min(b, Math.max(a, v));
 const soft = (t: number) => t * t * (3 - 2 * t);
 const arrow = (d: string) => <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
@@ -86,7 +86,7 @@ export function HomeSlider() {
       };
       lift.current = (i, seconds) => {
         const way = Math.abs(ride.current.p - i);
-        const time = seconds ?? between(0.5, 2.4, 0.7 + way * 0.32);
+        const time = seconds ?? between(0.5, 1.8, 0.5 + way * 0.2);
         gsap.killTweensOf([ride.current, arrived]);
         [on, busy] = [i, true];
         setAt(i);
@@ -147,9 +147,9 @@ export function HomeSlider() {
           },
           onLeave: () => wish.current?.progress(1),
         });
-        // however hard somebody scrolls, every home comes and stands for a moment
+        // however hard somebody scrolls, every home comes. While the lift moves, the page may already go as far as the edge of the next home: so it never feels stuck
         const wait = () => {
-          if (pin.isActive) waitAt("homes", seen >= LAST ? 1 : (seen + 1.35) / N);
+          if (pin.isActive) waitAt("homes", seen >= LAST ? 1 : (seen + 1.9) / N);
         };
         gsap.ticker.add(wait);
         jump.current = (i) => {
@@ -217,7 +217,7 @@ export function HomeSlider() {
 
   return (
     <section ref={root} id="plan" aria-label="The eight homes, cut open" className="shell relative overflow-clip pb-20 pt-20 md:pb-24 md:pt-24">
-      <div ref={held} className="relative grid gap-y-6 lg:min-h-[min(46rem,calc(100svh-8rem))] lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)_auto] lg:items-stretch lg:gap-x-6">
+      <div ref={held} data-stops={HOMES.map((_, i) => (i ? (i + 0.4) / N : 0)).join(" ")} className="relative grid gap-y-6 lg:min-h-[min(46rem,calc(100svh-8rem))] lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)_auto] lg:items-stretch lg:gap-x-6">
         <div className="relative z-10 lg:col-start-1 lg:row-start-1">
           <RevealText as="h2" className="t-xl">One home, the whole floor</RevealText>
           <RevealText className="lead mt-4">Every floor has the same generous plan, and every five floors have their own interior. Take the lift through all eight.</RevealText>
