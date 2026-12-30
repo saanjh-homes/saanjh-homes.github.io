@@ -45,11 +45,19 @@ export function Horizon({ hours, active, onPick, value, onDrag, peak, set, heigh
   useGSAP(
     () => {
       let x = -1;
+      let w = 0;
+      let seen = false;
       const still = prefersReduced();
+      // the width comes from the browser when it changes. Asking for it on every frame makes the whole page measure itself, also in the middle of a flight
+      const size = new ResizeObserver(([e]) => (w = e.contentRect.width));
+      const eye = new IntersectionObserver(([e]) => (seen = e.isIntersecting), { rootMargin: "20% 0px" });
+      if (box.current) {
+        size.observe(box.current);
+        eye.observe(box.current);
+      }
       const move = (_t: number, ms: number) => {
         const el = orb.current;
-        const w = box.current?.clientWidth ?? 0;
-        if (!el || !w) return;
+        if (!el || !w || !seen) return;
         const to = Math.min(1, Math.max(0, read.current()));
         x = x < 0 || still ? to : x + (to - x) * (1 - Math.exp((-ms / 1000) * (pulling.current ? 14 : 4.2)));
         el.style.transform = `translate3d(${(x * w).toFixed(1)}px, ${y(x).toFixed(1)}px, 0)`;
@@ -57,7 +65,11 @@ export function Horizon({ hours, active, onPick, value, onDrag, peak, set, heigh
         if (moon.current) moon.current.style.opacity = dark.toFixed(2);
       };
       gsap.ticker.add(move);
-      return () => gsap.ticker.remove(move);
+      return () => {
+        gsap.ticker.remove(move);
+        size.disconnect();
+        eye.disconnect();
+      };
     },
     { dependencies: [y, base], revertOnUpdate: true },
   );

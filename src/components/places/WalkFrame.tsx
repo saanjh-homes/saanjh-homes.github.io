@@ -35,7 +35,7 @@ export function WalkFrame({ id, place, label, stops, walk, section, canvas, away
   return (
     <div>
       <InOnePiece id={id} />
-      <section ref={section} id={id} aria-label={label} className="relative h-screen-s min-h-[20rem] overflow-hidden bg-slate text-stone">
+      <section ref={section} id={id} data-clear aria-label={label} className="relative h-screen-s min-h-[20rem] overflow-hidden bg-slate text-stone">
         <picture>
           <source media="(min-aspect-ratio: 1/1)" srcSet={`/img/model/${place}-wide.avif`} />
           <img src={`/img/model/${place}-tall.avif`} alt={stops[0].alt} fetchPriority="high" draggable={false} className="absolute inset-0 size-full object-cover" />

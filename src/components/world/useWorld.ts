@@ -14,6 +14,8 @@ type Options = {
   /** false: nothing is loaded yet */
   active: boolean;
   track: "full" | "lake";
+  /** whose home comes first, if it is not the chosen floor */
+  floor?: () => number;
   first: RoomKey[];
   rest: RoomKey[];
   /** called once, when the first rooms stand */
@@ -70,7 +72,7 @@ export function useWorld(o: Options) {
     void Promise.all([import("@/webgl/world/HomeWorld"), import("@/webgl/world/rig"), import("@/webgl/world/path"), import("@/webgl/world/ways")])
       .then(async ([{ HomeWorld }, { Rig }, { walkIn }, { wayIn }]) => {
         if (gone) return;
-        const { floor } = tour.get();
+        const floor = opt.current.floor?.() ?? tour.get().floor;
         const world = new HomeWorld({ canvas: el, small, floor, looks: tourLooks(), sky: tourSky(), onLost: () => tour.set({ webgl: false, ready: false }) });
         const rig = new Rig(world, wayIn(homeOf(floor))[opt.current.track]);
         walkIn(homeOf(floor));

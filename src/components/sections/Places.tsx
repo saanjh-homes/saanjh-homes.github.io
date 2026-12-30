@@ -177,7 +177,7 @@ export function Places() {
 
   const place = PLACES[now];
   return (
-    <section ref={root} id="places" data-stops={PLACES.map((_, i) => (i ? (i + 0.3) / N : 0)).join(" ")} data-open-view aria-label="The grounds" className="h-screen-s relative overflow-hidden bg-deep text-stone plain:h-auto">
+    <section ref={root} id="places" data-clear data-stops={PLACES.map((_, i) => (i ? (i + 0.3) / N : 0)).join(" ")} data-open-view aria-label="The grounds" className="h-screen-s relative overflow-hidden bg-deep text-stone plain:h-auto">
       {PLACES.map((p, i) => (
         <figure key={p.id} aria-hidden={i !== now} className={`slide absolute inset-0 overflow-hidden plain:visible plain:relative plain:h-[86svh] ${i ? "invisible" : ""}`}>
           <div className="slide-shot absolute inset-0">

@@ -46,7 +46,7 @@ export function HomesTower() {
   const shot = home && roomIn(home, home.show[0]);
   return (
     <section ref={root} data-stops={Array.from({ length: PARTS + 1 }, (_, i) => i / PARTS).join(" ")} aria-label="The eight homes in the tower" className="relative" style={{ height: `${PARTS * 90 + 100}svh` }}>
-      <div className="sticky top-0 h-screen-s overflow-hidden">
+      <div data-clear className="sticky top-0 h-screen-s overflow-hidden">
         <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(60%_70%_at_62%_44%,#3d4a5c,transparent)]" />
         <Tower className="absolute inset-0" label={home ? `${home.title}, floors ${home.from} to ${home.to}, pulled out of the tower` : "The tower with its forty floors"} pose={{ floors: [1, 40], span: 176, look: 72 }} follow={follow} idle={0} still={{ name: "homes", wide: 0.3 }} turn onFloor={(f) => go(PARTS - groupOf(f))}>
           <Image src="/img/tower/sunset" alt="" fill sizes="100vw" className="object-cover" />

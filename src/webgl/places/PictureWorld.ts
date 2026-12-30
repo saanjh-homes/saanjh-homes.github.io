@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { bitmap } from "@/webgl/world/bitmap";
+import { MADE, bitmap } from "@/webgl/world/bitmap";
 import type { Stage } from "./stage";
 import type { Spot } from "./way";
 
@@ -40,13 +40,19 @@ void main() {
 /**
  * alpha says how much the point can be trusted: 1 = seen by the picture, almost 0 = pulled over a gap behind something near.
  * Close to its own place an edge is hardly pulled wider and still right. Without this the other picture filled it, and edges got dark dashes.
+ * 1 down to 0.85 = lent: a piece of sky or wall between leaves, which goes along with the crown (blue in the depth picture, places/step.py). It is only right near its own place.
  */
 const PIC = `
 precision highp float; in vec4 vFlat; uniform sampler2D tPic, tDepth; uniform float uOne; out vec4 o;
+float lent(vec2 uv) {
+  ivec2 n = textureSize(tDepth, 0); vec2 p = uv * vec2(n) - .5, f = fract(p); ivec2 i = ivec2(floor(p));
+  #define B(x, y) texelFetch(tDepth, clamp(i + ivec2(x, y), ivec2(0), n - 1), 0).b
+  return mix(mix(B(0, 0), B(1, 0), f.x), mix(B(0, 1), B(1, 1), f.x), f.y);
+}
 void main() {
   vec2 uv = vFlat.xy / vFlat.w; float d = texture(tDepth, uv).r * 255., same = determinant(mat2(dFdx(uv), dFdy(uv))) / uOne; bool gap = abs(vFlat.z / vFlat.w - d) > 1.8 + .02 * d;
   gl_FragDepth = gap ? .999999 : gl_FragCoord.z;
-  o = vec4(texture(tPic, uv).rgb, gap ? max(smoothstep(.3, .75, same), 1. / 255.) : 1.);
+  o = vec4(texture(tPic, uv).rgb, gap ? max(smoothstep(.3, .75, same) * .8, 1. / 255.) : 1. - .15 * smoothstep(.15, .85, lent(uv)));
 }`;
 const FULL = `out vec2 vUv; void main() { vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
 /** the picture behind the visitor and the one in front of them become one */
@@ -54,7 +60,9 @@ const BOTH = `
 precision highp float; in vec2 vUv; uniform sampler2D tA, tB; uniform float uMix; out vec4 o;
 void main() {
   vec4 a = texture(tA, vUv), b = texture(tB, vUv); float k = smoothstep(.22, .78, uMix);
-  float x = a.a * max(1. - k, .03 * smoothstep(0., .08, 1. - uMix)), y = b.a * max(k, .03 * smoothstep(0., .08, uMix));
+  // what is lent to a crown leaves early and comes late: in between the other picture knows better what stands behind the leaves
+  float la = a.a > .83 ? min((1. - a.a) / .15, 1.) : 0., lb = b.a > .83 ? min((1. - b.a) / .15, 1.) : 0., p = (1. - k) * mix(1., 1. - smoothstep(.08, .4, uMix), la), q = k * mix(1., smoothstep(.6, .92, uMix), lb);
+  float x = min(a.a / .8, 1.) * max(p, .03 * smoothstep(0., .08, 1. - uMix)), y = min(b.a / .8, 1.) * max(q, .03 * smoothstep(0., .08, uMix));
   o = vec4((a.rgb * x + b.rgb * y) / max(x + y, 1e-5), 1.);
 }`;
 const LAST = `
@@ -221,7 +229,7 @@ export class PictureWorld implements Stage {
           if (!r.ok) throw new Error(`${url}: ${r.status}`);
           return r.blob();
         };
-        const both = await Promise.all([load(`${name}.avif`), load(`${name}-d.webp`)]);
+        const both = await Promise.all([load(`${name}.avif`), load(`${name}-d.webp${MADE}`)]);
         box.here[i] = true;
         return both;
       } catch (e) {

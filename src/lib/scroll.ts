@@ -69,6 +69,10 @@ export const startStep = () => {
 };
 export const onStep = () => performance.now() < step;
 
+let movedAt = -1e9;
+/** how long the page has stood still, in milliseconds */
+export const stillFor = () => performance.now() - movedAt;
+
 /** until when a wheel, a finger or a key can still be moving the page */
 let hand = 0;
 /** notes every push. The End key means the end of the page, so it counts as a trip */
@@ -79,10 +83,13 @@ export function watchHand() {
     else if (e.key === "PageDown" || e.key === "ArrowDown" || e.key === " ") push(900)();
   };
   const [wheel, finger] = [push(700), push(4000)];
+  const moved = () => void (movedAt = performance.now());
+  window.addEventListener("scroll", moved, { passive: true });
   window.addEventListener("wheel", wheel, { passive: true });
   window.addEventListener("touchmove", finger, { passive: true });
   window.addEventListener("keydown", key);
   return () => {
+    window.removeEventListener("scroll", moved);
     window.removeEventListener("wheel", wheel);
     window.removeEventListener("touchmove", finger);
     window.removeEventListener("keydown", key);

@@ -10,6 +10,7 @@ import { floorEdge, floorReader } from "@/webgl/camera";
 import { SceneSection } from "@/components/scene/SceneSection";
 import { RevealText } from "@/components/ui/Reveal";
 import { PriceButton } from "@/components/contact/PriceButton";
+import { FlightLoader } from "./FlightLoader";
 import { OpenButton, OpenedFloor, openFloor } from "./OpenedFloor";
 
 const at = (floor: number) => (floor - 1) / 39;
@@ -24,22 +25,26 @@ export function ChooseFloor() {
 
   useEffect(() => {
     let alive = true;
-    // the floor numbers and the 3D home are only needed once the section comes near
+    let come = false;
+    // the floor numbers and the 3D home are only needed once the section comes near. The home needs some seconds, on a slow computer ten: it starts while the visitor still looks at the weather
     const io = new IntersectionObserver(
       ([e]) => {
-        if (!e.isIntersecting) return;
-        io.disconnect();
-        // the 3D home is needed soon: get it while the visitor reads
+        journey.set({ near: e.isIntersecting });
+        if (!e.isIntersecting || come) return;
+        come = true;
         window.setTimeout(() => alive && journey.set({ wanted: true }), 900);
         floorReader().then((r) => alive && (read.current = r)).catch(() => undefined);
       },
-      { rootMargin: "100% 0px" },
+      { rootMargin: "250% 0px" },
     );
+    const here = new IntersectionObserver(([e]) => journey.set({ choosing: e.intersectionRatio > 0.6 }), { threshold: 0.6 });
     const el = document.getElementById("floors");
-    if (el) io.observe(el);
+    if (el) [io, here].forEach((o) => o.observe(el));
     return () => {
       alive = false;
       io.disconnect();
+      here.disconnect();
+      journey.set({ choosing: false, near: false });
     };
   }, []);
 
@@ -130,7 +135,8 @@ export function ChooseFloor() {
           })}
         </ol>
       </div>
-        <OpenedFloor />
+      <FlightLoader />
+      <OpenedFloor />
       {/* on a phone short and small: the arrow buttons stand right beside it */}
       <div ref={tag} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 opacity-0 transition-opacity duration-700 short:hidden">
         <div className="flex -translate-y-1/2 items-center gap-1.5 text-lamp sm:gap-2.5">

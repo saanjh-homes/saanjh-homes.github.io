@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { GROUPS, floorNote, groupOf } from "@/data/floors";
 import { director } from "@/lib/director";
 import { ScrollTrigger, prefersReduced } from "@/lib/gsap";
-import { hold, journey } from "@/lib/journey";
+import { hold, journey, waits } from "@/lib/journey";
 import { lockScroll as lock, placeScroll } from "@/lib/scroll";
 import { homeLink, pickFloor, tour, tourLooks } from "@/lib/tour";
 import { PageLink } from "@/components/layout/Curtain";
@@ -28,7 +28,18 @@ export function openFloor(floor: number) {
   lock(true);
   journey.set({ floor, flight: 0, wanted: true, scene: "floor" });
 }
+/** the visitor stands in front of the tower again */
+const leave = () => {
+  const { floor } = journey.get();
+  plan.to = plan.next = 0;
+  journey.set({ floor: 0, flight: 0, scene: null });
+  lock(false);
+  // the page stands where this floor belongs, so the tower keeps the floor the visitor has just seen
+  placeScroll("floors", (floor - 1) / 39);
+};
 const closeFloor = () => {
+  // still waiting for the flight: there is no way back to fly
+  if (waits()) return leave();
   plan.to = 0;
   plan.next = 0;
 };
@@ -55,7 +66,7 @@ const never = () => () => undefined;
 export function OpenedFloor() {
   // only what changes the words on the page: the flight itself moves on every picture and must not draw the page again
   const floor = journey.use((s) => s.floor);
-  const ready = journey.use((s) => s.ready);
+  const webgl = tour.use((s) => s.webgl);
   const late = journey.use((s) => s.flight > 0.52);
   const open = journey.use((s) => s.flight > 0.93);
   const moving = tour.use((s) => s.moving);
@@ -66,6 +77,9 @@ export function OpenedFloor() {
   useTick("floor", (w, dt) => {
     const s = journey.get();
     if (!s.floor) return;
+    // the loader stands in front (FlightLoader.tsx), WorldLayer gets everything ready
+    if (waits(s)) return;
+    if (!s.flight && !floorReady(w.world, s.floor)) return journey.set({ fit: 0, part: 0 });
     if (!lit.current) {
       lit.current = true;
       w.world.setLooks(tourLooks("evening"));
@@ -80,9 +94,10 @@ export function OpenedFloor() {
     if (s.flight === 1 && !plan.next && plan.alone !== key) {
       plan.alone = key;
       onlyFloor(w.world, s.floor);
+      journey.set({ fit: groupNo(s.floor) });
     }
     w.world.air = 0;
-    // everything is ready before the click when the visitor has looked at the floor for a moment. If not, the flight waits in front of the terraces
+    // the way up is ready before it starts. Only a change to other floors, or a turned phone, waits in front of the terraces
     void w.world.settle();
     const time = prefersReduced() ? 0.01 : 7;
     let t = s.flight;
@@ -117,10 +132,7 @@ export function OpenedFloor() {
     }
     if (plan.to === 0 && t <= 0.0005) {
       lit.current = false;
-      journey.set({ floor: 0, flight: 0, scene: null });
-      lock(false);
-      // the page stands where this floor belongs, so the tower keeps the floor the visitor has just seen
-      placeScroll("floors", (s.floor - 1) / 39);
+      leave();
     }
   });
   // when the visitor leaves for another page, the scroll must be free again
@@ -154,6 +166,11 @@ export function OpenedFloor() {
     return () => ScrollTrigger.removeEventListener("refresh", back);
   }, [floor]);
 
+  // the graphics card gave up on the way: back to the page, or it would stay locked
+  useEffect(() => {
+    if (!webgl && floor) leave();
+  }, [webgl, floor]);
+
   // keyboard and screen reader follow: into the opened floor, and back to the button afterwards
   const box = useRef<HTMLDivElement>(null);
   const was = useRef(0);
@@ -167,7 +184,7 @@ export function OpenedFloor() {
   const g = GROUPS[groupOf(floor)];
   return createPortal(
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Floor ${floor}`} className="outline-none fixed inset-0 z-30 flex touch-none flex-col justify-end text-stone">
-      {(!ready || (moving && late && !shown)) && <p role="status" className="absolute inset-x-0 top-1/2 text-center">Getting floor {floor} ready</p>}
+      {moving && late && !shown && <p role="status" className="absolute inset-x-0 top-1/2 text-center">Getting floor {floor} ready</p>}
       <div aria-hidden="true" className={`scrim transition-opacity duration-700 ${shown ? "opacity-100" : "opacity-0"}`} />
       <div inert={!shown} className={`shell relative flex flex-col gap-4 pb-5 transition-opacity duration-700 md:pb-8 ${shown ? "opacity-100" : "opacity-0"}`}>
         {shown && (

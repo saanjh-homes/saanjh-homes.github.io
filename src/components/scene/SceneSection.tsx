@@ -37,7 +37,7 @@ export function SceneSection({ id, mode, label, pin = 0, stops, className = "", 
     });
   }, []);
   return (
-    <section ref={ref} id={id} data-stops={stops} aria-label={label} className={`h-screen-s relative overflow-hidden transition-colors duration-1000 ${tone === "dark" ? "text-ink" : "text-stone"} ${className}`}>
+    <section ref={ref} id={id} data-clear data-stops={stops} aria-label={label} className={`h-screen-s relative overflow-hidden transition-colors duration-1000 ${tone === "dark" ? "text-ink" : "text-stone"} ${className}`}>
       {children}
     </section>
   );

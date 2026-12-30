@@ -15,6 +15,8 @@ export const GROUPS: FloorGroup[] = [
 ];
 
 export const groupOf = (floor: number) => GROUPS.findIndex((g) => floor >= g.from && floor <= g.to);
+/** 1 to 8: which five floors */
+export const groupNo = (floor: number) => groupOf(floor) + 1;
 export const hasPools = (floor: number) => !!GROUPS[groupOf(floor)]?.pools;
 /** which interior stands on this floor */
 export const homeOf = (floor: number): HomeKey => GROUPS[groupOf(floor)]?.home ?? "pool";

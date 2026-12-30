@@ -36,6 +36,10 @@ It works on phone, tablet and computer. Without 3D graphics, or with "reduce mot
 - The way back from a home, the gym, the parking or the step garden always leads to "Choose a floor", on the floor you have seen.
 - The walk at the end of the homepage always shows the rooms with their ceiling.
 - Old links to `/cars` lead to the parking, also on GitHub Pages.
+- The flight to a floor runs without a stop. Until the first one is ready, a small bar in "Choose a floor" shows how far it is.
+- The menu bar has no ground of its own over the tower, the park and the walks, so the top of the building can be seen.
+- Cleaner edges of leaves and flowers in the step garden.
+- An FPS meter for tests, only with `?fps` in the address.
 
 **29 December 2026**
 - Three new walks, in the menu under "Explore": step garden, gym, and a parking with three levels, chargers and car lifts. The page of the cars is gone, the five cars stand in the parking.
@@ -190,7 +194,8 @@ The homes are real 3D models, not a set of pictures. You can stand anywhere in t
 - **The park.** `Places.tsx` with the words in `data/places.ts`. The section stays on screen until all four slides were shown, one slide for each step of the scroll, then the page goes on. No 3D here: three pictures and one film, all made from the Blender model of the building in the same evening light. A strong scroll cannot skip a slide, a real jump (End key, browser back) can. The film (`ui/Film.tsx`) has no buttons and no sound. With less motion, calm view or data saving its first picture stays.
 - **Eight homes.** `HomeSlider.tsx` holds the screen (ScrollTrigger `homes`) until every home was shown. `EACH` = scroll for one home, `REST` = seconds each one stands still. Screens lower than 560 px get a usual slider.
 - **Arrow buttons.** `PageArrows.tsx` stands on every page, `lib/parts.ts` finds the next part: the top of each section, and inside a held section the places named in `data-stops`. In the 3D home the arrows go from room to room.
-- **No menu bar.** `Header.tsx` hides it while a part with `data-bare` is at the top of the screen (`bare` in `Window.tsx`).
+- **Menu bar.** `Header.tsx` hides it while a part with `data-bare` is at the top of the screen (`bare` in `Window.tsx`). Over parts with `data-clear` (tower, park, walks) it has no ground, so it never covers the top of the building.
+- **Loader of the first flight.** `FlightLoader.tsx`: a small bar with percent in "Choose a floor" until the first flight is ready. Later floors are ready before the click.
 - **Last section.** `WalkHome.tsx`: only the great room and the balcony, also in its choice of places. The other rooms are on `/residence`.
 - **Weak devices.** Phones and computers with little memory get smaller pictures. If a device is slow, the picture gets a little smaller while the camera moves and sharp again when it stands. Without 3D graphics the site shows finished pictures of the rooms and places.
 
@@ -215,3 +220,6 @@ Measure again: `npm run build`, `npx next start -p 3200`, then `npx lighthouse h
 - [ ] The site was tested on real phones and in Safari.
 
 No prices are shown on the site. "Contact us for pricing" opens the form. Weather data comes from Open-Meteo and OpenWeather, the credit is in the footer.
+
+## FPS meter
+Add `?fps` to an address, for example http://localhost:3000/?fps. It stays on for this tab until its cross is clicked or an address with `?fps=off` is opened. Visitors never see it. The finished build (`npm run build`, `npm start`) is quicker than `npm run dev`, so judge the speed there.

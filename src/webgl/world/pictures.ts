@@ -68,32 +68,70 @@ export const wayShot = (g: number, i: number, tall = false): Shot => {
   return { ...wayTo(g, t), win, image: name, depth: `${name}-d`, grid: [Math.round(fine * (win[1] - win[0])), Math.round(fine * (win[3] - win[2]))], inlay: true, tall };
 };
 
+/** One picture in the flight: how strongly its near things are seen, how strongly the same picture continued behind them, and which place both have in the pile (0 = at the back) */
+export type Sheet = { name: string; ink: number; at: number; under?: number; underAt?: number; near?: number };
+/** the lake lies here, in metres (a little above it: the lower pieces have only land) */
+const LAKE = "-45.5";
+/** so many layers fit on top of each other. 0 is the view behind all, 1 is for what fills the last small gaps */
+const PILE = 8;
+
 /*
  * The points of the grid are counted, not stored: one row of cells, drawn again for every row of the picture. The depth file holds the finished distance,
  * so one point costs one look into the file. Seen from another place than its own, the cloth would stretch behind the edges of things: there it is torn, and the
  * picture behind it shows, at last the one without the tower. Which cells are torn stands in the depth file too, in blue. The cloth of a tree
  * reaches a little over its leaves: what is not tree there is transparent in the picture, so every leaf keeps its exact edge (torn() and ink() in website-tools/tower_hd.py).
+ *
+ * Each picture is drawn twice (30 December 2026: trees looked stretched). The lower piece (uUnder) is the same picture with everything far continued two points behind the near things,
+ * so beside a tree that moves on, the lawn and the trees behind it go on and nothing has to be stretched. Lake and mountains are left to the picture behind all: the sun lies differently on them there.
  */
 const VERT = /* glsl */ `
 uniform highp sampler2D tDepth; uniform vec3 uAt, uF, uR, uU; uniform vec4 uWin; uniform float uNear, uFar, uBase, uTear; uniform vec2 uGrid;
-out vec2 vUv; out vec3 vAt; flat out float vOpen;
+out vec2 vUv; out vec3 vAt; out float vFar; flat out float vOpen;
 void main() {
   int n = int(uGrid.x); vUv = vec2(gl_VertexID % n, gl_InstanceID + gl_VertexID / n) / (uGrid - 1.);
   vec2 c = texelFetch(tDepth, ivec2(vUv * vec2(textureSize(tDepth, 0) - 1) + .5), 0).rg;
-  float d = uNear * exp((c.r * 65280. + c.g * 255.) / 65535. * log(uFar / uNear));
+  float d = uNear * exp((c.r * 65280. + c.g * 255.) / 65535. * log(uFar / uNear)); vFar = d;
   vec3 w = uAt + (uF + uR * mix(uWin.x, uWin.y, vUv.x) + uU * mix(uWin.z, uWin.w, vUv.y)) * (d > uFar * .97 ? 6e4 : d);
   // at its own place a picture is whole. Its edges open softly when the camera leaves it
   vOpen = uTear * smoothstep(.5, 5., distance(cameraPosition + vec3(0., uBase, 0.), uAt));
   vAt = w; w.y -= uBase; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z = min(gl_Position.z, gl_Position.w * .99999); // mountains and sky stand still, however far the camera flies
 }`;
 const FRAG = /* glsl */ `
-precision highp float; in vec2 vUv; in vec3 vAt; flat in float vOpen; uniform sampler2D tPic; uniform highp sampler2D tDepth; uniform vec3 uAt; uniform float uAlpha, uSoft, uAlone; out vec4 outColor;
+precision highp float; in vec2 vUv; in vec3 vAt; in float vFar; flat in float vOpen; uniform bool uUnder; uniform sampler2D tPic; uniform highp sampler2D tDepth; uniform vec3 uAt; uniform float uAlpha, uSoft, uAlone, uBack, uClose; out vec4 outColor;
+const float LAKE = ${LAKE};
 void main() {
   if (uAlone > .5 && distance(vAt, uAt) > 500.) discard;
   vec2 e = min(vUv, 1. - vUv); float al = uAlpha * mix(1., smoothstep(0., .04, e.x) * smoothstep(0., .04, e.y), uSoft);
   // blue in the depth file: here the cloth goes from a near thing to a far one
-  vec4 c = texture(tPic, vUv, -.35); al *= 1. - vOpen * max(1. - c.a, step(.5, texelFetch(tDepth, ivec2(vUv * vec2(textureSize(tDepth, 0) - 1)), 0).b)); if (al < .02) discard; outColor = vec4(c.rgb * c.rgb * c.rgb * 8., al);
+  float how = texelFetch(tDepth, ivec2(vUv * vec2(textureSize(tDepth, 0) - 1)), 0).b, gap = step(.9, how); bool thin = how > .7 && how < .9; gl_FragDepth = gl_FragCoord.z;
+  vec4 c = texture(tPic, vUv, -.35);
+  al *= max(uClose, smoothstep(110., 140., vFar));
+  if (uUnder) { if (vFar > 900. || vAt.y < LAKE) discard; if (thin) gl_FragDepth += uBack; al *= (1. - gap) * (how > .25 && !thin ? c.a : 1.); }
+  else al *= 1. - vOpen * max(1. - c.a, gap);
+  if (al < .02) discard; outColor = vec4(c.rgb * c.rgb * c.rgb * 8., al);
 }`;
+/** the depth of the lower piece, made once when the picture arrives: behind the edge of a near thing the next one behind it goes on for two points (not the lake). Blue: 1 = here it goes steeply from near to the lake or the sky, 0.8 = steeply from a tree to the wood behind it: this fills the last small gaps, below everything else. A half = nothing was moved here, so only what belongs to the near thing counts */
+const BEHIND = /* glsl */ `
+precision highp float; uniform highp sampler2D tDepth; uniform vec3 uAt, uF, uR, uU; uniform vec4 uWin; out vec4 outColor; const float ALL = log(4000. / 3.);
+const ivec2 ROUND[12] = ivec2[12](ivec2(2, 0), ivec2(-2, 0), ivec2(0, 2), ivec2(0, -2), ivec2(1, 1), ivec2(-1, -1), ivec2(1, -1), ivec2(-1, 1), ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+float at(ivec2 p) { vec2 c = texelFetch(tDepth, clamp(p, ivec2(0), textureSize(tDepth, 0) - 1), 0).rg; return c.r * 65280. + c.g * 255.; }
+float metres(float s) { return 3. * exp(s / 65535. * ALL); }
+bool lake(ivec2 p, float s) { vec2 v = vec2(p) / vec2(textureSize(tDepth, 0) - 1); float d = metres(s); return d > 900. || uAt.y + (uF.y + uR.y * mix(uWin.x, uWin.y, v.x) + uU.y * mix(uWin.z, uWin.w, v.y)) * d < ${LAKE}; }
+float next(ivec2 p) {
+  float s = at(p), from = s + .03 / ALL * 65535., m = 1e6;
+  for (int i = 0; i < 12; i++) { ivec2 q = p + ROUND[i]; float v = at(q); if (v > from && v < m && !lake(q, v)) m = v; }
+  return m < 1e5 ? m : s;
+}
+bool moved(ivec2 p) { return next(p) > at(p) + 1.; }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy); float a = next(p), b = next(p + ivec2(1, 0)), c = next(p + ivec2(0, 1)), d = next(p + 1), low = min(min(a, b), min(c, d)), high = max(max(a, b), max(c, d));
+  float steep = (high - low) / 65535. * ALL, near = metres(low); bool wood = near > 165. && steep < .6 && !lake(p, a) && !lake(p + ivec2(1, 0), b) && !lake(p + ivec2(0, 1), c) && !lake(p + 1, d); a = floor(a + .5);
+  outColor = vec4(floor(a / 256.) / 255., mod(a, 256.) / 255., steep > .05 + near * 6e-5 ? (wood ? .8 : 1.) : moved(p) || moved(p + ivec2(1, 0)) || moved(p + ivec2(0, 1)) || moved(p + 1) ? 0. : .5, 1.);
+}`;
+
+type PlaceName = "uAt" | "uF" | "uR" | "uU" | "uWin";
+export type Place = Record<PlaceName, THREE.IUniform>;
+export const behindMaterial = (uniforms: Record<string, THREE.IUniform>) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: "void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.); }", fragmentShader: BEHIND, uniforms, depthTest: false, depthWrite: false });
 
 /** pictures of one shape share their row of cells */
 const grids = new Map<string, THREE.InstancedBufferGeometry>();
@@ -119,9 +157,12 @@ export const strength = (image: string) => (image.endsWith("night") ? 0.25 : 1);
 
 export type Cloth = THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
 export class Picture {
-  readonly mesh: Cloth;
+  /** near things, and the same picture continued behind them */
+  readonly body = new THREE.Group();
+  private readonly mesh: Cloth;
+  private readonly under: Cloth;
   ready = false;
-  constructor(readonly shot: Shot, private readonly get: (url: string, data?: boolean) => Promise<THREE.Texture>, small: boolean) {
+  constructor(readonly shot: Shot, private readonly get: (url: string, data?: boolean) => Promise<THREE.Texture>, private readonly behind: (depth: THREE.Texture, place: Place) => Promise<THREE.Texture>, small: boolean) {
     const s = shot;
     const [cy, sy] = [Math.cos(s.yaw * RAD), Math.sin(s.yaw * RAD)];
     const p = s.pitch * RAD;
@@ -134,34 +175,45 @@ export class Picture {
       grid(gx, gy),
       new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, toneMapped: false, transparent: !s.back,
-        uniforms: { tDepth: v(null), tPic: v(null), uAt: v(new THREE.Vector3(s.at[0], s.at[2], -s.at[1])), uF: v(f), uR: v(r), uU: v(u), uWin: v(new THREE.Vector4(...s.win)), uGrid: v(new THREE.Vector2(gx, gy)), uNear: v(3), uFar: v(4000), uBase: v(0), uAlpha: v(1), uSoft: v(s.inlay ? 1 : 0), uTear: v(0), uAlone: v(s.alone ? 1 : 0) },
+        uniforms: { tDepth: v(null), tPic: v(null), uAt: v(new THREE.Vector3(s.at[0], s.at[2], -s.at[1])), uF: v(f), uR: v(r), uU: v(u), uWin: v(new THREE.Vector4(...s.win)), uGrid: v(new THREE.Vector2(gx, gy)), uNear: v(3), uFar: v(4000), uBase: v(0), uAlpha: v(1), uSoft: v(s.inlay ? 1 : 0), uTear: v(0), uUnder: v(false), uBack: v(0), uClose: v(1), uAlone: v(s.alone ? 1 : 0) },
       }),
     );
-    this.mesh.frustumCulled = false;
+    this.under = new THREE.Mesh(this.mesh.geometry, this.mesh.material.clone());
+    this.under.material.uniforms.uUnder.value = true;
+    for (const m of [this.mesh, this.under]) m.frustumCulled = false;
+    // the tower alone has nothing behind it, and the view behind all is whole
+    this.body.add(this.mesh, ...(s.alone || s.back ? [] : [this.under]));
   }
-  /** which layer of the flight this is: 0 is the homepage picture, -1 the one behind it. A higher one always covers the lower ones, whatever their depth says */
-  layer(i: number) {
-    const range = i < 0 ? [0.9375, 1] : [0.875 - 0.125 * i, i ? 1 - 0.125 * i : 0.9375];
-    this.mesh.renderOrder = 20 + i;
-    this.mesh.onBeforeRender = (r) => r.getContext().depthRange(range[0], range[1]);
-    this.mesh.onAfterRender = (r) => r.getContext().depthRange(0, 1);
+  /** its place in the pile: a higher one always covers the lower ones, whatever their depth says */
+  private place(m: Cloth, at: number) {
+    m.renderOrder = 20 + at;
+    m.onBeforeRender = (r) => r.getContext().depthRange(1 - (at + 1) / PILE, 1 - at / PILE);
+    m.onAfterRender = (r) => r.getContext().depthRange(0, 1);
   }
-  /** alpha = how strongly it is seen, base = height of the chosen floor above the ground, torn = there is a picture behind it that may show through */
-  strengthAt(base: number, alpha: number, torn: boolean) {
-    const u = this.mesh.material.uniforms;
-    u.uAlpha.value = alpha;
-    u.uBase.value = base;
-    u.uTear.value = torn && !this.shot.back ? 1 : 0;
+  /** base = height of the chosen floor above the ground, torn = there is a picture behind it that may show through */
+  set(sheet: Sheet | undefined, base = 0, torn = false) {
+    const say = (m: Cloth, ink: number, at: number) => {
+      m.visible = this.ready && ink > 0.002;
+      if (!m.visible) return;
+      this.place(m, at);
+      const u = m.material.uniforms;
+      u.uAlpha.value = ink;
+      u.uBase.value = base;
+      u.uTear.value = torn && !this.shot.back ? 1 : 0;
+    };
+    say(this.mesh, sheet?.ink ?? 0, sheet?.at ?? 0);
+    for (const m of [this.mesh, this.under]) m.material.uniforms.uClose.value = sheet?.near ?? 1;
+    this.under.material.uniforms.uBack.value = ((sheet?.underAt ?? 1) - 1) / PILE;
+    say(this.under, sheet?.under ?? 0, sheet?.underAt ?? 0);
   }
   async load() {
-    const u = this.mesh.material.uniforms;
-    [u.tDepth.value, u.tPic.value] = await Promise.all([this.get(this.shot.depth, true), this.get(this.shot.image)]);
+    const [depth, image] = await Promise.all([this.get(this.shot.depth, true), this.get(this.shot.image)]);
+    for (const m of [this.mesh, this.under]) [m.material.uniforms.tDepth.value, m.material.uniforms.tPic.value] = [depth, image];
+    if (this.under.parent) this.under.material.uniforms.tDepth.value = await this.behind(depth, this.under.material.uniforms as unknown as Place);
     this.ready = true;
-  }
-  show(on: boolean) {
-    this.mesh.visible = on;
   }
   dispose() {
     this.mesh.material.dispose();
+    this.under.material.dispose();
   }
 }

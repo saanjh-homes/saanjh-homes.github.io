@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Chores } from "./chores";
 
 const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }";
 const DOWN = /* glsl */ `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float uFirst;
@@ -106,6 +107,29 @@ export class Post {
     this.over = m("varying vec2 vUv; uniform sampler2D t; uniform float uMix; void main() { gl_FragColor = vec4(texture2D(t, vUv).rgb, uMix); }", { t: null, uMix: 0 });
     this.over.transparent = true;
     this.scene.add(this.quad);
+  }
+  /**
+   * The programs of all steps are made beside the page, then every step is drawn once into a few points. Some steps come late: the rays with the low sun, the sum when the visitor
+   * stands still. Made at that moment, each of them stops the page.
+   */
+  async prepare(chores: Chores) {
+    const to = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    const steps = [this.down, this.up, this.last, this.add, this.over, ...(this.high ? [this.near, this.calm, this.rayMat] : [])];
+    // the screen needs a program of its own
+    const all: [THREE.ShaderMaterial, THREE.WebGLRenderTarget | null][] = [...steps.map((m): [THREE.ShaderMaterial, THREE.WebGLRenderTarget] => [m, to]), [this.last, null], [this.over, null]];
+    const made = all.map(([m, where]) => {
+      this.quad.material = m;
+      this.renderer.setRenderTarget(where);
+      return this.renderer.compileAsync(this.scene, this.cam).catch(() => undefined);
+    });
+    this.renderer.setRenderTarget(null);
+    await Promise.all(made);
+    await Promise.all(steps.map((m) => chores.add(() => this.pass(m, to), 1.5)));
+    await chores.add(() => to.dispose(), 0, true);
+  }
+  /** the large pictures it works with: together up to 300 MB, and the card gives this memory only when they are used */
+  get sheets() {
+    return [this.main, this.plain, this.rays, ...this.chain, ...this.ups, ...(this.close ?? [])];
   }
   /** w, h = size of the 3D picture. W, H = size of the screen it is shown on, it can be larger */
   resize(w: number, h: number, W = w, H = h) {
