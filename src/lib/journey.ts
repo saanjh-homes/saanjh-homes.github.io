@@ -13,6 +13,8 @@ export const journey = createStore({
   /** 0 = tower, 1 = open floor */
   flight: 0,
   ready: false,
+  /** great room, dining and terrace stand: the walk at the end of the page can be seen */
+  stands: false,
 });
 type Tick = (w: World, dt: number) => void;
 /** every section moves the camera itself while it is on screen */

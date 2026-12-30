@@ -1,12 +1,14 @@
 "use client";
 import { usePath } from "@/lib/path";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CONTACT, NAV, SITE } from "@/data/site";
 import { ui } from "@/lib/director";
 import { ScrollTrigger, gsap, useGSAP } from "@/lib/gsap";
 import { isQuiet, lockScroll, onStep, onTrip } from "@/lib/scroll";
 import { Mark } from "@/components/ui/Mark";
+import { EXPLORE, placeLink } from "@/data/explore";
 import { PageLink } from "./Curtain";
+import { ExploreButton, ExploreList, ExplorePanel } from "./ExploreMenu";
 
 /** pages with a light ground at the top: the bar needs its own ground from the start */
 const LIGHT = ["/contact"];
@@ -24,7 +26,12 @@ function Bar({ path }: { path: string }) {
   const slide = useRef<(v: number) => void>(() => undefined);
   const [open, setOpen] = useState(false);
   const [solid, setSolid] = useState(false);
-  const dark = ui.use((s) => s.tone === "dark") && path === "/" && !solid && !open;
+  /** the panel with the places */
+  const [places, setPlaces] = useState(false);
+  const away = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const shut = useCallback(() => setPlaces(false), []);
+  useEffect(() => () => clearTimeout(away.current), []);
+  const dark = ui.use((s) => s.tone === "dark") && path === "/" && !solid && !open && !places;
 
   // hides while reading down, comes back on the way up
   useGSAP(() => {
@@ -86,7 +93,13 @@ function Bar({ path }: { path: string }) {
   const here = (href: string) => (href === path || (href !== "/" && path.startsWith(`${href}/`)) ? { "aria-current": "page" as const } : {});
   return (
     <>
-      <header ref={root} onFocus={(e) => e.target.matches(":focus-visible") && slide.current(0)} className={`plain:bg-slate fixed inset-x-0 top-0 z-50 transition-[color,background-color,box-shadow] duration-500 ${dark ? "text-ink" : "text-stone"} ${solid && !open ? "bg-slate shadow-[0_1px_0_rgb(232_229_222/0.12),0_18px_40px_-28px_rgb(10_14_20/0.9)]" : ""}`}>
+      <header
+        ref={root}
+        // the mouse may leave for a moment on its way to a picture
+        onPointerEnter={() => clearTimeout(away.current)}
+        onPointerLeave={(e) => e.pointerType === "mouse" && (away.current = setTimeout(shut, 260))}
+        onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && shut()}
+        onFocus={(e) => e.target.matches(":focus-visible") && slide.current(0)} className={`plain:bg-slate fixed inset-x-0 top-0 z-50 transition-[color,background-color,box-shadow] duration-500 ${dark ? "text-ink" : "text-stone"} ${(solid || places) && !open ? "bg-slate shadow-[0_1px_0_rgb(232_229_222/0.12),0_18px_40px_-28px_rgb(10_14_20/0.9)]" : ""}`}>
         <div className="shell flex h-[64px] items-center justify-between md:h-[74px]">
           <PageLink href="/" className="flex min-h-11 items-center gap-2.5" onClick={() => setOpen(false)}>
             <Mark />
@@ -94,9 +107,7 @@ function Bar({ path }: { path: string }) {
           </PageLink>
           <nav aria-label="Main" className="hidden items-center gap-6 text-[15px] md:flex lg:gap-8">
             {NAV.map((n) => (
-              <PageLink key={n.href} href={n.href} className="link nav-link" {...here(n.href)}>
-                {n.label}
-              </PageLink>
+              n.href ? <PageLink key={n.label} href={n.href} onPointerEnter={shut} className="link nav-link" {...here(n.href)}>{n.label}</PageLink> : <ExploreButton key={n.label} open={places} setOpen={setPlaces} here={EXPLORE.some((p) => placeLink(p.key) === path)} />
             ))}
             <PageLink href={CONTACT.href} className="cta !min-h-11 !px-5" {...here(CONTACT.href)}>{CONTACT.label}</PageLink>
           </nav>
@@ -107,14 +118,13 @@ function Bar({ path }: { path: string }) {
             </span>
           </button>
         </div>
+        <ExplorePanel open={places} onClose={shut} />
       </header>
       {open && (
-        <div id="menu" ref={menu} className="shell fixed inset-0 z-40 flex flex-col justify-between bg-slate pb-10 pt-28 md:hidden">
+        <div id="menu" ref={menu} className="shell fixed inset-x-0 top-0 z-40 flex h-dvh flex-col justify-between overflow-y-auto bg-slate pb-10 pt-28 md:hidden">
           <nav aria-label="Main" className="flex flex-col gap-2">
             {[{ label: "Home", href: "/" }, ...NAV, CONTACT].map((n) => (
-              <PageLink key={n.href} href={n.href} onClick={() => setOpen(false)} className="menu-item min-h-12 font-display text-[30px] leading-tight" {...here(n.href)}>
-                {n.label}
-              </PageLink>
+              n.href ? <PageLink key={n.label} href={n.href} onClick={() => setOpen(false)} className="menu-item min-h-12 font-display text-[30px] leading-tight" {...here(n.href)}>{n.label}</PageLink> : <ExploreList key={n.label} onPick={() => setOpen(false)} item={here} />
             ))}
           </nav>
           <p className="menu-item text-mist">{SITE.place}</p>

@@ -18,7 +18,7 @@ export function Footer() {
           </div>
           <PriceButton className="ghost" />
         </div>
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-9 sm:grid-cols-3">
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-9 sm:grid-cols-4">
           {FOOTER.map((g) => (
             <div key={g.title}>
               <h2 className="font-sans text-[14px] font-semibold text-mist">{g.title}</h2>

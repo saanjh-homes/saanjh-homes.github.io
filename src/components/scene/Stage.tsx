@@ -159,7 +159,7 @@ function Stage() {
     // the plain sections cover the scene: stop drawing there
     const watch = () => {
       const paper = document.getElementById("paper");
-      seen = (!paper || paper.getBoundingClientRect().top > 0) && !(journey.get().scene === "floor" && journey.get().flight > 0.12);
+      seen = (!paper || paper.getBoundingClientRect().top > 0) && !(journey.get().scene === "floor" && journey.get().flight > 0);
     };
     const offJourney = journey.subscribe(watch);
     window.addEventListener("scroll", watch, { passive: true });

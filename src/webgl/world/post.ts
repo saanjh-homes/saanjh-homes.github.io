@@ -40,9 +40,17 @@ void main() { vec3 c = texture2D(t, vUv).rgb; if (uDash > .004) { vec2 v = (vUv 
 const LAST_VERT = /* glsl */ `varying vec2 vUv; varying float vEye; uniform samplerCube tRoomA, tRoomB; uniform float uRoomMix, uEye;
 float mean(samplerCube t) { vec3 s = vec3(0.); for (int i = 0; i < 3; i++) for (int k = -1; k <= 1; k += 2) { vec3 d = vec3(0.); d[i] = float(k); s += min(textureLod(t, d, 9.).rgb, vec3(4.)) * (i == 1 ? .6 : 1.2); } return dot(s / 6., vec3(.3, .55, .15)); }
 void main() { vUv = uv; float a = mix(mean(tRoomA), mean(tRoomB), uRoomMix); vEye = a < 1e-4 ? 1. : mix(1., clamp(pow(.34 / a, .42), .86, 1.75), uEye); gl_Position = vec4(position.xy, 0., 1.); }`;
-/** adds a picture to the sum. The lake far away keeps its glitter: there the sum is short */
-const GATHER = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tNear; uniform vec2 px; uniform float uMix, uFar;
-void main() { float z = 1.; for (int x = -1; x <= 1; x += 2) for (int y = -1; y <= 1; y += 2) z = min(z, texture2D(tNear, vUv + vec2(x, y) * px * 3.).g); gl_FragColor = vec4(texture2D(t, vUv).rgb, max(uMix, uFar * step(.98, z))); }`;
+/**
+ * Adds a picture to the sum. Every picture is taken from a slightly different place, and each point of it counts most for the point of the screen it hit exactly.
+ * So the sum can be finer than the pictures it is made of: a 4K screen gets a 4K picture out of smaller ones. The lake far away keeps its glitter: there the sum is short
+ */
+const GATHER = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tNear; uniform vec2 px, uSize, uJit; uniform float uCount, uFar, uSharp, uMean;
+void main() {
+  vec2 p = vUv * uSize, c = floor(p - uJit) + .5, d = p - uJit - c; float z = 1.;
+  if (uFar > 0.) for (int x = -1; x <= 1; x += 2) for (int y = -1; y <= 1; y += 2) z = min(z, texture2D(tNear, vUv + vec2(x, y) * px * 3.).g);
+  float far = step(.98, z), a = uCount < 1.5 ? 1. : min(1., exp(-dot(d, d) * uSharp) / (uMean * uCount));
+  gl_FragColor = uCount < 1.5 || far * uFar > .01 ? vec4(texture2D(t, vUv).rgb, max(a, uFar * far)) : vec4(texture2D(t, c / uSize).rgb, a);
+}`;
 
 /** Everything after the 3D picture: glow around lamps, rays of the sun, exposure and film look. */
 export class Post {
@@ -50,6 +58,10 @@ export class Post {
   private readonly quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   private readonly scene = new THREE.Scene();
   readonly main: THREE.WebGLRenderTarget;
+  /** the same size without smoothed edges: for the finished pictures of the flight, which have clean edges already, and for the pictures of the sum */
+  readonly plain: THREE.WebGLRenderTarget;
+  /** which of the two holds the picture now */
+  private from: THREE.WebGLRenderTarget;
   private readonly chain: THREE.WebGLRenderTarget[] = [];
   private readonly ups: THREE.WebGLRenderTarget[] = [];
   private readonly rays: THREE.WebGLRenderTarget;
@@ -72,13 +84,15 @@ export class Post {
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly high: boolean) {
     const o = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true, samples: high ? 4 : 2 });
+    this.plain = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true });
+    this.from = this.main;
     for (let i = 0; i < (high ? 5 : 4); i++) {
       this.chain.push(new THREE.WebGLRenderTarget(4, 4, o));
       this.ups.push(new THREE.WebGLRenderTarget(4, 4, o));
     }
     this.rays = new THREE.WebGLRenderTarget(4, 4, o);
     this.close = high ? [new THREE.WebGLRenderTarget(4, 4, o), new THREE.WebGLRenderTarget(4, 4, o)] : null;
-    if (high) this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+    if (high) [this.main, this.plain].forEach((t) => (t.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType)));
     const m = (frag: string, u: Record<string, unknown>) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms: Object.fromEntries(Object.entries(u).map(([k, value]) => [k, { value }])), depthTest: false, depthWrite: false, toneMapped: false });
     this.down = m(DOWN, { t: null, px: new THREE.Vector2(), uFirst: 1 });
     this.up = m(UP, { t: null, tBase: null, px: new THREE.Vector2(), uAmt: 1 });
@@ -87,14 +101,16 @@ export class Post {
     this.calm = m(CALM, { t: null, px: new THREE.Vector2() });
     this.last = m(LAST, { tNear: null, uNear: 0, t: null, tBloom: null, tRays: null, uExposure: 1, uBloom: 0.5, uRays: 0, uGrain: 0.014, uTime: 0, uVignette: 0.32, uFadeIn: 1, uDash: 0, uRes: new THREE.Vector2(), tRoomA: null, tRoomB: null, uRoomMix: 0, uEye: 0 });
     this.last.vertexShader = LAST_VERT;
-    this.add = m(GATHER, { t: null, tNear: null, px: new THREE.Vector2(), uMix: 1, uFar: 0.6 });
+    this.add = m(GATHER, { t: null, tNear: null, px: new THREE.Vector2(), uSize: new THREE.Vector2(), uJit: new THREE.Vector2(), uCount: 1, uFar: 0, uSharp: 2, uMean: 0.73 });
     this.add.transparent = true;
     this.over = m("varying vec2 vUv; uniform sampler2D t; uniform float uMix; void main() { gl_FragColor = vec4(texture2D(t, vUv).rgb, uMix); }", { t: null, uMix: 0 });
     this.over.transparent = true;
     this.scene.add(this.quad);
   }
-  resize(w: number, h: number) {
+  /** w, h = size of the 3D picture. W, H = size of the screen it is shown on, it can be larger */
+  resize(w: number, h: number, W = w, H = h) {
     this.main.setSize(w, h);
+    this.plain.setSize(w, h);
     let [a, b] = [w, h];
     this.chain.forEach((c, i) => {
       a = Math.max(2, a >> 1);
@@ -104,15 +120,28 @@ export class Post {
     });
     this.rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
     this.close?.forEach((c) => c.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)));
-    this.held?.setSize(w, h);
-    this.sum?.setSize(w, h);
+    this.out = [W, H];
+    this.held?.setSize(W, H);
+    this.sum?.setSize(W, H);
     this.fresh?.setSize(w, h);
     this.count = 0;
     (this.last.uniforms.uRes.value as THREE.Vector2).set(w, h);
+    // how much a point counts when it lies next to the middle of a screen point, and what that is on average
+    const u = this.add.uniforms;
+    const s = 0.5 / Math.max(1, W / w);
+    u.uSharp.value = 0.5 / (s * s);
+    let mean = 0;
+    for (let i = 0; i < 20; i++) mean += Math.exp(-(((i + 0.5) / 40) ** 2) * u.uSharp.value) / 20;
+    u.uMean.value = mean * mean;
+  }
+  private out: [number, number] = [4, 4];
+  /** what is drawn now goes here */
+  take(plain: boolean) {
+    return (this.from = plain ? this.plain : this.main);
   }
   /** keeps the picture that is on screen now */
   keep() {
-    if (!this.held) this.held = new THREE.WebGLRenderTarget(this.main.width, this.main.height, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    if (!this.held) this.held = new THREE.WebGLRenderTarget(...this.out, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.pass(this.last, this.held);
   }
   /** lays the kept picture over the new one */
@@ -125,9 +154,9 @@ export class Post {
     this.renderer.setRenderTarget(to);
     this.renderer.render(this.scene, this.cam);
   }
-  /** lays a second picture over the first one */
-  blend(t: THREE.Texture, mix: number) {
-    this.lay(t, mix, this.main);
+  /** the picture of the flight lies over the real home and goes away softly */
+  blend(mix: number) {
+    this.lay(this.plain.texture, mix, this.main);
   }
   private lay(t: THREE.Texture, mix: number, to: THREE.WebGLRenderTarget | null) {
     this.over.uniforms.t.value = t;
@@ -137,37 +166,51 @@ export class Post {
     this.pass(this.over, to);
     this.renderer.autoClear = auto;
   }
-  /** where the next picture is shifted to, in parts of a point (-0.5 to 0.5). Nothing while the visitor moves */
-  shift(still: boolean): [number, number] {
+  /** where the next picture of the sum is shifted to, in parts of a point (-0.5 to 0.5). null while the visitor moves: no sum */
+  shift(still: boolean): [number, number] | null {
     if (!still || !this.high) {
       this.count = 0;
-      return [0, 0];
+      return null;
     }
-    const i = (this.turn = (this.turn % 32) + 1);
+    // the first picture of the sum stands still, with smoothed edges
+    if (!this.count) this.turn = 0;
+    const i = (this.turn = (this.turn % 64) + 1);
     this.near.uniforms.uTurn.value = (i * 0.618034) % 1;
     const halton = (n: number, base: number) => {
       let [f, r] = [1, 0];
       for (; n > 0; n = Math.floor(n / base)) r += (f /= base) * (n % base);
       return r;
     };
-    return [halton(i, 2) - 0.5, halton(i, 3) - 0.5];
+    return this.count ? [halton(i, 2) - 0.5, halton(i, 3) - 0.5] : [0, 0];
   }
   private turn = 0;
+  /** the sum can go on with single points instead of smoothed edges: it has begun with a smooth picture */
+  get gathering() {
+    return this.count > 0;
+  }
+  /** has the sum become fine enough */
+  get full() {
+    return !this.high || this.count >= 40;
+  }
   /** adds this picture to the ones before it and shows the sum */
-  private gather(longest: number) {
+  private gather(longest: number, jitter: [number, number]) {
     const o = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     const { width: w, height: h } = this.main;
     if (!this.sum || !this.fresh) {
-      this.sum = new THREE.WebGLRenderTarget(w, h, o);
+      this.sum = new THREE.WebGLRenderTarget(...this.out, o);
       this.fresh = new THREE.WebGLRenderTarget(w, h, o);
     }
-    this.count = Math.min(longest, this.count + 1);
+    this.count++;
     this.pass(this.last, this.fresh);
     const u = this.add.uniforms;
     u.t.value = this.fresh.texture;
     u.tNear.value = this.last.uniforms.tNear.value;
+    u.uFar.value = this.last.uniforms.uNear.value > 0.004 ? 0.6 : 0;
     u.px.value.set(1 / w, 1 / h);
-    u.uMix.value = 1 / this.count;
+    u.uSize.value.set(w, h);
+    u.uJit.value.set(...jitter);
+    // the first picture is smooth, but coarse: it counts like three
+    u.uCount.value = this.count < 2 ? 1 : Math.min(longest, this.count + 2);
     this.renderer.autoClear = false;
     this.pass(this.add, this.sum);
     this.renderer.autoClear = true;
@@ -180,7 +223,7 @@ export class Post {
     if (!this.close || amount < 0.004) return;
     const [a, b] = this.close;
     const u = this.near.uniforms;
-    u.tDepth.value = this.main.depthTexture;
+    u.tDepth.value = this.from.depthTexture;
     (u.uInv.value as THREE.Matrix4).copy(cam.projectionMatrixInverse);
     (u.uPro.value as THREE.Matrix4).copy(cam.projectionMatrix);
     (u.px.value as THREE.Vector2).set(1 / this.main.width, 1 / this.main.height);
@@ -191,10 +234,10 @@ export class Post {
     l.tNear.value = b.texture;
   }
   /** @param longest how many pictures are added together, 0 = none */
-  finish(sun: { x: number; y: number; on: number }, time: number, longest = 0) {
+  finish(sun: { x: number; y: number; on: number }, time: number, longest = 0, jitter: [number, number] = [0, 0]) {
     const d = this.down.uniforms;
     this.chain.forEach((c, i) => {
-      const src = i ? this.chain[i - 1] : this.main;
+      const src = i ? this.chain[i - 1] : this.from;
       d.t.value = src.texture;
       (d.px.value as THREE.Vector2).set(1 / src.width, 1 / src.height);
       d.uFirst.value = i ? 0 : 1;
@@ -218,20 +261,21 @@ export class Post {
       r.uAspect.value = this.main.width / this.main.height;
       this.pass(this.rayMat, this.rays);
     }
-    l.t.value = this.main.texture;
+    l.t.value = this.from.texture;
     l.tBloom.value = last.texture;
     l.tRays.value = this.rays.texture;
     l.uRays.value = rays ? sun.on : 0;
     l.uTime.value = time;
-    if (longest > 1) this.gather(longest);
+    if (longest > 1) this.gather(longest, jitter);
     else this.pass(this.last, null);
   }
   dispose() {
-    [this.main, this.rays, ...this.chain, ...this.ups].forEach((t) => t.dispose());
+    [this.main, this.plain, this.rays, ...this.chain, ...this.ups].forEach((t) => t.dispose());
     this.held?.dispose();
     this.sum?.dispose();
     this.fresh?.dispose();
     this.main.depthTexture?.dispose();
+    this.plain.depthTexture?.dispose();
     this.close?.forEach((c) => c.dispose());
     [this.near, this.calm, this.down, this.up, this.rayMat, this.last, this.over, this.add].forEach((m) => m.dispose());
     this.quad.geometry.dispose();

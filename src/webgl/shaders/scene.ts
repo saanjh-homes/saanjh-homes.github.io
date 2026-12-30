@@ -49,19 +49,33 @@ precision highp float;
 uniform sampler2D uMixed, uMapsA, uMapsB, uFogMap, uMoon, uBolt, uTrail;
 uniform vec4 uView; uniform vec2 uRes, uShift, uMoonAt; uniform vec3 uMoonSun;
 uniform float uTime, uWind, uDusk, uLights, uCloud, uStars, uMoonOn, uFogTone, uHaze, uFlash, uDim, uPick, uOne, uCalm, uGrain, uStir;
-uniform vec2 uFloors, uBoltAt; uniform float uBoltOn;
+uniform vec2 uFloors, uBoltAt; uniform float uBoltOn, uSharp; uniform sampler2D uTower, uNumbers;
 varying vec2 vUv;
 ${CAMERA}
 ${NOISE}
 /* the sharpness level is worked out by hand: inside branches the graphics card cannot do it, which gives dotted edges */
 float fine() { return max(0., log2(float(textureSize(uMixed, 0).x) * uView.z / uRes.x)); }
-vec3 look(vec2 p) { return textureLod(uMixed, p, fine()).rgb; }
+/* the tower comes from a picture of its own, three times finer than the rest: its place in the homepage picture is left, bottom, right, top. Numbers as in website-tools/tower_hd.py */
+const vec4 TILE = vec4(.4336, .0390, .6016, .8450);
+vec2 onTower(vec2 p) { return (p - TILE.xy) / (TILE.zw - TILE.xy); }
+vec3 whole(vec2 p) { return textureLod(uMixed, p, fine()).rgb; }
+vec3 look(vec2 p) {
+  vec3 c = whole(p);
+  if (uSharp > .003) {
+    vec2 t = onTower(p), e = min(t, 1. - t); float k = smoothstep(0., .04, e.x) * smoothstep(0., .012, e.y) * uSharp;
+    if (k > .003) c = mix(c, textureLod(uTower, t, max(0., log2(float(textureSize(uTower, 0).x) * uView.z / (TILE.z - TILE.x) / uRes.x))).rgb, k);
+  }
+  return c;
+}
 vec3 soft(vec2 p, float lod) { return textureLod(uMixed, p, lod).rgb; }
+/* the sky right beside the tower moves together with it when the view tilts: otherwise its finest leaves would stay behind as dots. .25 = 148 metres */
+float distant(vec2 p) { float g = texture2D(uMapsA, p).r; if (uSharp > .003) { vec2 t = onTower(p); if (min(min(t.x, t.y), min(1. - t.x, 1. - t.y)) > 0. && textureLod(uNumbers, t, 0.).r > .25) g = min(g, .25); } return g; }
 /* chosen floors: floor numbers must not be blended with each other, so the choice is made on each of the four data points first */
 vec2 chosen(vec2 p) {
-  vec2 sz = vec2(textureSize(uMapsA, 0)), u = p * sz - .5, f = fract(u); ivec2 i = ivec2(floor(u)), m = ivec2(sz) - 1; vec2 s = vec2(0.);
+  vec2 t = onTower(p); bool own = uSharp > .5 && min(min(t.x, t.y), min(1. - t.x, 1. - t.y)) > .02;
+  vec2 sz = vec2(own ? textureSize(uNumbers, 0) : textureSize(uMapsA, 0)), u = (own ? t : p) * sz - .5, f = fract(u); ivec2 i = ivec2(floor(u)), m = ivec2(sz) - 1; vec2 s = vec2(0.);
   for (int k = 0; k < 4; k++) {
-    ivec2 o = ivec2(k & 1, k >> 1); float n = floor(texelFetch(uMapsA, clamp(i + o, ivec2(0), m), 0).g * 255. / 6. + .5);
+    ivec2 o = ivec2(k & 1, k >> 1); ivec2 at = clamp(i + o, ivec2(0), m); float n = floor((own ? texelFetch(uNumbers, at, 0).g : texelFetch(uMapsA, at, 0).g) * 255. / 6. + .5);
     float w = (o.x == 1 ? f.x : 1. - f.x) * (o.y == 1 ? f.y : 1. - f.y), a = step(uFloors.x - .5, n) * step(n, uFloors.y + .5) * step(.5, n);
     s += w * vec2(a, a * step(abs(n - uOne), .5));
   }
@@ -71,9 +85,9 @@ void main() {
   vec2 p = uView.xy + vUv * uView.zw;
 
   // small change of view: near things shift more than far ones
-  vec2 s = p; float g = texture2D(uMapsA, s).r;
+  vec2 s = p; float g = distant(s);
   if (uShift.x != 0. || uShift.y != 0.) {
-    for (int i = 0; i < 3; i++) { s = p + uShift * vec2(1., ASPECT) * FOC / max(metres(g), 34.); g = texture2D(uMapsA, s).r; }
+    for (int i = 0; i < 3; i++) { s = p + uShift * vec2(1., ASPECT) * FOC / max(metres(g), 34.); g = distant(s); }
   }
 
   // plants: slow bend with gusts, plus a small flutter in the leaves
@@ -86,6 +100,8 @@ void main() {
   vec2 q = s + vec2(1., -.14) * bend * amp * .0030;
   vec4 mb = texture2D(uMapsB, q); vec4 ma = texture2D(uMapsA, q);
   float sky = step(.998, ma.r);
+  // leaves at the edge of the tower are finer than the map of distances: without this the clouds would drift through them
+  if (sky > .5 && uSharp > .003) { vec2 t = onTower(q); if (min(min(t.x, t.y), min(1. - t.x, 1. - t.y)) > 0. && textureLod(uNumbers, t, 0.).r > .75) sky = 0.; }
 
   // clouds drift: two copies of the sky move on and take turns
   vec3 c;
@@ -93,7 +109,7 @@ void main() {
     float f1 = fract(uTime * .018), f2 = fract(f1 + .5); vec2 dir = vec2(.020, .002) * (.5 + uWind);
     vec2 a = q - dir * (f1 - .5), b = q - dir * (f2 - .5);
     a = texture2D(uMapsA, a).r > .998 ? a : q; b = texture2D(uMapsA, b).r > .998 ? b : q;
-    c = mix(look(q), mix(look(a), look(b), abs(2. * f1 - 1.)), uCloud);
+    c = mix(look(q), mix(whole(a), whole(b), abs(2. * f1 - 1.)), uCloud);
   } else c = look(q);
 
   // the lake: small waves that break the reflections
@@ -168,7 +184,10 @@ void main() {
   // choosing a floor: the rest steps back, the chosen floors light up
   if (uDim > .002) {
     vec2 ch = chosen(q); float a = ch.x * uPick, one = ch.y * uPick;
-    vec3 lit = c * (.78 + .72 * one) + mb.b * vec3(1., .66, .36) * (.02 + .85 * one);
+    // the light under the terraces is a very thin line in its map and would look like a row of beads: a soft mean of the points round it is a clean line
+    float glow = 0.; vec2 px = 1. / vec2(textureSize(uMapsB, 0));
+    if (a > .003) for (int y = -1; y <= 1; y++) for (int x = -2; x <= 2; x++) glow += textureLod(uMapsB, q + vec2(x, y) * px, 0.).b * (3. - abs(float(x))) * (2. - abs(float(y))) / 36.;
+    vec3 lit = c * (.78 + .72 * one) + glow * vec3(1., .66, .36) * (.02 + 1.15 * one);
     c = mix(c, mix(mix(vec3(lum), c, .8) * vec3(.21, .24, .30), lit, a), uDim);
   }
   c += (hash(gl_FragCoord.xy + fract(uTime) * 91.) - .5) * uGrain * (.25 + c);

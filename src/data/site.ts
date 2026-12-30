@@ -1,3 +1,5 @@
+import { EXPLORE, placeLink } from "./explore";
+
 /** Name and texts are drafts until the client confirms them. */
 export const SITE = {
   name: "Saanjh",
@@ -14,14 +16,16 @@ export const PRICE = "Contact us for pricing";
 export const NAV = [
   { label: "Homes", href: "/homes" },
   { label: "Floors", href: "/#floors" },
-  { label: "Cars", href: "/cars" },
+  /** opens the list of places in data/explore.ts */
+  { label: "Explore", href: null },
   { label: "About us", href: "/about" },
 ] as const;
 /** the one way to reach us: the button in the menu, on every page */
 export const CONTACT = { label: "Contact us", href: "/contact" } as const;
 
 export const FOOTER = [
-  { title: "The tower", links: [{ label: "Choose a floor", href: "/#floors" }, { label: "The eight homes", href: "/homes" }, { label: "Walk through a home", href: "/residence" }, { label: "The cars", href: "/cars" }] },
+  { title: "The tower", links: [{ label: "Choose a floor", href: "/#floors" }, { label: "The eight homes", href: "/homes" }, { label: "Walk through a home", href: "/residence" }] },
+  { title: "Explore", links: EXPLORE.map((p) => ({ label: p.name, href: placeLink(p.key) })) },
   { title: "Saanjh", links: [{ label: "About us", href: "/about" }, CONTACT] },
   { title: "Legal", links: [{ label: "Terms and conditions", href: "/terms" }, { label: "Privacy policy", href: "/privacy" }] },
-] as const;
+];

@@ -1,4 +1,5 @@
 import type { HomeKey } from "@/data/floors";
+import { HURRY } from "@/lib/pace";
 import type { Pose } from "./HomeWorld";
 import { FLOOR as POOL } from "./floor";
 import { FLOOR as TIMBER } from "./timber/floor";
@@ -13,11 +14,6 @@ import type { Walk } from "./walks";
 
 export type Stop = { id: string; at: number };
 export type Point = [number, number];
-
-/** How much faster than the calm walk of walk.mjs the visitor goes. This one number makes all sixteen walks faster or slower (2 since the feedback of 28 December) */
-const HURRY = 2;
-/** the scroll in pixels for one second of walking */
-export const perSecond = () => (window.innerWidth < 760 ? 72 : 110);
 
 /**
  * A finished walk. The steps lie apart by the same time, so the same scroll is always the same calm pace.

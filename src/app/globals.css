@@ -45,8 +45,11 @@
 }
 
 @utility shell { padding-inline: clamp(1.25rem, 5vw, 4.5rem); }
-@utility h-screen-s { height: 100vh; height: 100svh; }
-@utility min-h-screen-s { min-height: 100vh; min-height: 100svh; }
+/* A full screen on a phone, with a browser bar that comes and goes. The box itself is as high as the largest screen, so it never leaves an empty strip and
+   never changes the length of the page (that would make the scroll jump). The part under the bar is a clear border: everything inside follows the
+   visible height (dvh), so buttons and words at the lower edge always stand above the bar. On a computer the border is 0. */
+@utility h-screen-s { height: 100vh; height: 100lvh; border-bottom: 0 solid transparent; border-bottom-width: calc(100lvh - 100dvh); }
+@utility min-h-screen-s { min-height: 100vh; min-height: 100dvh; }
 
 @layer components {
   /* underline that draws itself again on hover */

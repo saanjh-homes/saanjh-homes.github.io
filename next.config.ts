@@ -19,7 +19,11 @@ const nextConfig: NextConfig = {
     : {
         // the page "Book a visit" is part of the contact page since 28 December 2026. The chosen floor or car in the address comes along
         async redirects() {
-          return [{ source: "/visit", destination: "/contact", permanent: false }];
+          return [
+            { source: "/visit", destination: "/contact", permanent: false },
+            // the cars stand in the parking since 29 December 2026. The chosen car in the address comes along
+            { source: "/cars", destination: "/parking", permanent: false },
+          ];
         },
         async headers() {
           return [

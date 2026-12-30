@@ -70,7 +70,7 @@ in vec2 vUv, vLm; in vec3 vP, vN; in vec3 vTint; flat in int vLayer; in vec2 vMR
 in vec3 vLight;
 #endif
 uniform sampler2DArray tAlb, tNor;
-uniform float uCut, uFade, uMirrorOn, uRelief, uWet, uFine; uniform sampler2D tMirror; uniform vec2 uRes; uniform vec3 uCap;
+uniform float uCut, uFade, uMirrorOn, uRelief, uWet, uFine, uBias; uniform sampler2D tMirror; uniform vec2 uRes; uniform vec3 uCap;
 ${LIGHT_PARS}
 ${ENV_PARS}
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -84,14 +84,14 @@ void main() {
   if (uFade < 1. && hash12(gl_FragCoord.xy) > uFade) discard;
   // looking into a wall that was cut open
   if (!gl_FrontFacing && uCut < 50.) { gl_FragColor = vec4(uCap, 1.); return; }
-  vec4 tex = texture(tAlb, vec3(vUv, float(vLayer)));
+  vec4 tex = texture(tAlb, vec3(vUv, float(vLayer)), uBias);
   vec3 alb = tex.rgb * vTint;
   float metal = vMR.x, rough = vMR.y > .001 ? vMR.y : tex.a;
   // rain makes stone and wood outside darker and shining
   float wet = uWet * smoothstep(.6, .95, vN.y); alb *= 1. - .38 * wet; rough = mix(rough, .16 + .22 * tex.a, wet * .85);
   vec3 n = normalize(gl_FrontFacing ? vN : -vN), v = normalize(cameraPosition - vP);
   // relief of cloth, wood and stone, without stored tangents
-  vec2 nt = (texture(tNor, vec3(vUv, float(vLayer))).rg - .5019608) * 2. * uRelief * (1. - .6 * wet);
+  vec2 nt = (texture(tNor, vec3(vUv, float(vLayer)), uBias).rg - .5019608) * 2. * uRelief * (1. - .6 * wet);
   vec3 dpx = dFdx(vP), dpy = dFdy(vP); vec2 dux = dFdx(vUv), duy = dFdy(vUv);
   vec3 e1 = cross(dpy, n), e2 = cross(n, dpx); vec3 T = e1 * dux.x + e2 * duy.x, B = e1 * dux.y + e2 * duy.y;
   float inv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-14)); vec3 m = normalize(n + (T * nt.x + B * nt.y) * inv);

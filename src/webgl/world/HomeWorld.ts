@@ -1,10 +1,14 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { bitmap } from "./bitmap";
+import { Chores } from "./chores";
 import type { Weights } from "@/webgl/looks";
 import { glideLight, worldLight, type WorldLight } from "./light";
 import { Picture, dropGrids, floorBase, type Shot, strength } from "./pictures";
 import { Post } from "./post";
+import { Size } from "./size";
+import { Tiles } from "./tiles";
 import { coreCap, floorsBelow } from "./below";
 import { falling } from "./falling";
 import { hasPools, homeOf, type HomeKey } from "@/data/floors";
@@ -31,11 +35,6 @@ const COVER = [[0.62, 0.66, 0.72], [0.74, 0.78, 0.84], [0.27, 0.265, 0.315], [0.
 const ROOT = "/world/";
 const RAD = Math.PI / 180;
 
-const bitmap = async (url: string, flip = true) => {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return createImageBitmap(await r.blob(), { imageOrientation: flip ? "flipY" : "none", premultiplyAlpha: "none", colorSpaceConversion: "none" });
-};
 type U = Record<string, THREE.IUniform>;
 /** the line of the mountains as a small picture: upper half town, lower half lake */
 function ridgeLine() {
@@ -60,7 +59,11 @@ export class HomeWorld {
   private readonly sheets = new Map<string, THREE.Texture>();
   private readonly sheetLoad = new Map<string, Promise<void>>();
   private readonly views = new Map<string, THREE.Texture>();
-  private readonly probes = new Map<RoomKey, { rt: THREE.WebGLCubeRenderTarget; key: string }>();
+  /** reflections of the rooms. side = which of the six sides comes next, coming = the light they are taken in */
+  private readonly probes = new Map<RoomKey, { rt: THREE.WebGLCubeRenderTarget; key: string; coming: string; side: number; cam: THREE.CubeCamera }>();
+  /** what the graphics card has to get ready, in small pieces */
+  private readonly chores = new Chores();
+  private readonly tilePics = new Tiles();
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   private readonly blackCube = new THREE.WebGLCubeRenderTarget(1);
@@ -72,6 +75,10 @@ export class HomeWorld {
   private readonly mats: THREE.Material[] = [];
   /** materials of the interior that stands now */
   private readonly own: THREE.Material[] = [];
+  /** one material of every kind stays for good: with the last one its program would go, and the next interior had to wait for a new one */
+  private readonly kept = new Map<string, THREE.Material>();
+  /** tiny pictures of the same kind as the real ones: what is new gets drawn here first */
+  private readonly fitting: THREE.WebGLRenderTarget[];
   private home: HomeKey;
   /** counts the interiors: what was asked for by an older one is thrown away when it arrives */
   private turn = 0;
@@ -82,9 +89,11 @@ export class HomeWorld {
   private readonly glass: THREE.Mesh[] = [];
   private readonly plants = new THREE.Group();
   private leafTex: THREE.Texture | null = null;
-  private readonly pictures = new Map<string, { pic: Picture; scene: THREE.Scene; alone: THREE.Scene; load: Promise<void> }>();
+  private readonly pictures = new Map<string, { pic: Picture; load: Promise<void> }>();
+  /** all pictures of a flight lie in here, the layers are chosen for every picture of the page */
+  private readonly trip = new THREE.Scene();
   private readonly pictureTex = new Map<string, Promise<THREE.Texture>>();
-  private layers: { a: Layer; b: Layer | null; mix: number; inlay: string[]; ink: number } = { a: "home3d", b: null, mix: 0, inlay: [], ink: 0 };
+  private layers: { real: number; pictures: [string, number][] } = { real: 1, pictures: [] };
   /** 1 = the visitor steps out into the open air: the eyes get used to the brighter light */
   air = 0;
   /** speed blur towards the middle of the picture, 0 to 1 */
@@ -93,9 +102,6 @@ export class HomeWorld {
   private core: THREE.Mesh | null = null;
   private readonly life: THREE.Group;
   private readonly drops: ReturnType<typeof falling>;
-  /** the same rain and snow for the pictures of the park */
-  private readonly dropsOut: ReturnType<typeof falling>;
-  private readonly outside = new THREE.Scene();
   private sky: Sky;
   private skyTo: Sky;
   /** seconds to the next lightning, and what is left of the last one */
@@ -107,7 +113,6 @@ export class HomeWorld {
   /** the glass pools on the terrace, wanted and shown */
   private pools = true;
   private poolsNow = true;
-  private secondRT: THREE.WebGLRenderTarget | null = null;
   private view!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private now: WorldLight;
   private target: WorldLight;
@@ -123,10 +128,7 @@ export class HomeWorld {
   private disposed = false;
   private w = 2;
   private h = 2;
-  private slow = 0;
-  /** part of the full picture size: while moving, and the one in use now */
-  private scale = 1;
-  private part = 1;
+  private readonly size: Size;
   private still = 0;
   readonly pose: Pose = { x: 1.55, y: 1.9, z: 1.6, yaw: 90, pitch: 0, fov: 62 };
 
@@ -139,6 +141,9 @@ export class HomeWorld {
       e.preventDefault();
       if (!this.disposed) o.onLost?.();
     });
+    // reading back the messages of every program makes the page wait for the graphics card
+    r.debug.checkShaderErrors = process.env.NODE_ENV !== "production" && location.search.includes("check");
+    this.size = new Size(o.small);
     this.home = homeOf(o.floor);
     this.base = floorBase(o.floor);
     this.pools = this.poolsNow = hasPools(o.floor);
@@ -148,15 +153,20 @@ export class HomeWorld {
     this.target = worldLight(o.looks, this.sky.clouds);
     this.post = new Post(r, !o.small);
     this.mirrorRT = o.small ? null : new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    const like = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter };
+    this.fitting = [new THREE.WebGLRenderTarget(4, 4, { ...like, samples: this.post.main.samples }), new THREE.WebGLRenderTarget(4, 4, like)];
+    if (!o.small) this.fitting.forEach((t) => (t.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType)));
     this.black.needsUpdate = true;
     const v = <T,>(value: T) => ({ value });
-    this.shared = { uSky: v(new THREE.Vector3()), uLamp: v(new THREE.Vector3()), uSunA: v(new THREE.Vector3()), uSunB: v(new THREE.Vector3()), uLampOn: v(1), uDir: v(new THREE.Vector3(0, 0.2, -1)), uTime: v(0), uCut: v(99), uFade: v(1), uCap: v(new THREE.Vector3(0.02, 0.026, 0.036)), uRelief: v(1), uFine: v(o.small ? 0 : 1), tAlb: v(null), tNor: v(null), uMirrorOn: v(0), tMirror: v(this.mirrorRT?.texture ?? this.black), uRes: v(new THREE.Vector2(1, 1)), uBreeze: v(1), uOut: v(1), uSun0: v(new THREE.Vector3()), uSun1: v(new THREE.Vector3()), uSun2: v(new THREE.Vector3()), uGainIn: v(this.gainIn), uGainOut: v(this.gainOut), uClouds: v(0), uMist: v(0), uFlash: v(0), uOver: v(new THREE.Vector3(0.7, 0.75, 0.8)), uRain: v(0), uSnow: v(0), uWetOut: v(0) };
+    this.shared = { uSky: v(new THREE.Vector3()), uLamp: v(new THREE.Vector3()), uSunA: v(new THREE.Vector3()), uSunB: v(new THREE.Vector3()), uLampOn: v(1), uDir: v(new THREE.Vector3(0, 0.2, -1)), uTime: v(0), uCut: v(99), uFade: v(1), uCap: v(new THREE.Vector3(0.02, 0.026, 0.036)), uRelief: v(1), uFine: v(o.small ? 0 : 1), tAlb: v(null), tNor: v(null), uMirrorOn: v(0), tMirror: v(this.mirrorRT?.texture ?? this.black), uRes: v(new THREE.Vector2(1, 1)), uBreeze: v(1), uOut: v(1), uSun0: v(new THREE.Vector3()), uSun1: v(new THREE.Vector3()), uSun2: v(new THREE.Vector3()), uGainIn: v(this.gainIn), uGainOut: v(this.gainOut), uClouds: v(0), uMist: v(0), uFlash: v(0), uBias: v(0), uOver: v(new THREE.Vector3(0.7, 0.75, 0.8)), uRain: v(0), uSnow: v(0), uWetOut: v(0) };
     this.makeView();
     this.life = lifeOutside(this.shared, o.small);
     this.drops = falling(this.shared, o.small);
     this.scene.add(this.life, this.drops.group);
-    this.dropsOut = falling(this.shared, o.small);
-    this.outside.add(this.dropsOut.group);
+    const back = new THREE.Mesh(this.view.geometry, this.view.material);
+    back.frustumCulled = false;
+    back.renderOrder = 5;
+    this.trip.add(back);
   }
 
   // ------------------------------------------------------------------ loading
@@ -174,6 +184,7 @@ export class HomeWorld {
     this.started = true;
     // the graphics card gets its programs ready first, so the first picture does not stutter
     await this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);
+    await this.tryOn(this.scene.children.filter((n) => n === this.view || n === this.life || n === this.drops.group));
     this.setRoom(roomAt(this.pose.x, this.pose.y), true);
     this.touch(4);
   }
@@ -199,31 +210,40 @@ export class HomeWorld {
     const turn = this.turn;
     const { dir, tiles: TILES, own } = HOMES[this.home];
     const layer = async (kind: "c" | "n", size: number, srgb: boolean) => {
-      const data = new Uint8Array(size * size * 4 * TILES.length);
-      const c = document.createElement("canvas");
-      c.width = c.height = size;
-      const g = c.getContext("2d", { willReadFrequently: true })!;
       const rough = kind === "c" ? await fetch(`${dir}tiles/rough.json`).then((r) => r.json() as Promise<number[]>) : [];
-      await Promise.all(
-        TILES.map(async (n, i) => {
-          const b = await bitmap(`${own.includes(n) ? dir : ROOT}tiles/${n}-${kind}.webp`);
-          g.globalCompositeOperation = "copy";
-          g.drawImage(b, 0, 0, size, size);
-          const d = g.getImageData(0, 0, size, size).data;
-          if (kind === "c") for (let p = 3; p < d.length; p += 4) d[p] = Math.min(255, rough[i] * 255 + (d[p - 2] - 150) * -0.12);
-          data.set(d, i * size * size * 4);
-          b.close();
-        }),
-      );
-      const t = new THREE.DataArrayTexture(data, size, size, TILES.length);
+      const t = new THREE.DataArrayTexture(null, size, size, TILES.length);
       t.format = THREE.RGBAFormat;
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.magFilter = THREE.LinearFilter;
-      t.generateMipmaps = true;
       t.anisotropy = Math.min(this.o.small ? 4 : 12, this.renderer.capabilities.getMaxAnisotropy());
+      t.generateMipmaps = true;
+      // Three only makes the empty room for all tiles. Each tile then goes there by itself, without a second copy of everything in the memory of the page
+      t.source.dataReady = false;
       t.needsUpdate = true;
+      await this.chores.add(() => this.renderer.initTexture(t));
+      const gl = this.renderer.getContext() as WebGL2RenderingContext;
+      const bound = () => this.renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, (this.renderer.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture);
+      await Promise.all(
+        TILES.map(async (n, i) => {
+          const d = await this.tilePics.get(`${own.includes(n) ? dir : ROOT}tiles/${n}-${kind}.webp`, size, kind === "c" ? rough[i] : null);
+          await this.chores.add(() => {
+            bound();
+            // through Three, because it remembers these settings
+            const set = (k: number, v: number | boolean) => (this.renderer.state as unknown as { pixelStorei(k: number, v: number | boolean): void }).pixelStorei(k, v);
+            set(gl.UNPACK_FLIP_Y_WEBGL, false);
+            set(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+            set(gl.UNPACK_ALIGNMENT, 4);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
+          });
+        }),
+      );
+      // the small copies for far away, once for all tiles
+      await this.chores.add(() => {
+        bound();
+        gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      });
       return t;
     };
     const [a, n] = await Promise.all([layer("c", s, true), layer("n", s / 2, false)]);
@@ -290,10 +310,13 @@ export class HomeWorld {
     this.plants.children.forEach((n) => (n as THREE.InstancedMesh).dispose());
     this.plants.traverse((n) => (n as THREE.Mesh).geometry?.dispose());
     this.plants.clear();
+    const kept = new Set(this.kept.values());
     this.own.splice(0).forEach((m) => {
       (m as THREE.ShaderMaterial).uniforms.tPic?.value?.dispose();
-      m.dispose();
+      if (!kept.has(m)) m.dispose();
     });
+    this.ready = null;
+    this.settled = false;
     this.sheets.forEach((t) => {
       (t.image as ImageBitmap | undefined)?.close?.();
       t.dispose();
@@ -305,7 +328,8 @@ export class HomeWorld {
       (u.value as THREE.Texture | null)?.dispose();
       u.value = null;
     });
-    [this.rooms, this.loading, this.sheets, this.sheetLoad, this.probes, this.atlasU, this.roomU, this.used].forEach((m) => m.clear());
+    [this.rooms, this.loading, this.sheets, this.sheetLoad, this.probes, this.atlasU, this.roomU, this.used, this.lost].forEach((m) => m.clear());
+    this.onRooms?.();
   }
   private sheetName(atlas: Atlas, light: string, pools: boolean) {
     return `${atlas}${atlas === "terrace" && !pools && this.home === "pool" ? "-dry" : ""}-${light}`;
@@ -315,7 +339,7 @@ export class HomeWorld {
     const old = this.sheetLoad.get(key);
     if (old) return old;
     const turn = this.turn;
-    const p = bitmap(`${this.dir}light/${key}${this.o.small ? "-m" : ""}.webp`).then((b) => {
+    const p = bitmap(`${this.dir}light/${key}${this.o.small ? "-m" : ""}.webp`).then(async (b) => {
       if (this.gone(turn)) return b.close();
       const t = new THREE.Texture(b);
       t.flipY = false;
@@ -323,6 +347,8 @@ export class HomeWorld {
       t.minFilter = t.magFilter = THREE.LinearFilter;
       t.colorSpace = THREE.NoColorSpace;
       t.needsUpdate = true;
+      await this.chores.add(() => this.renderer.initTexture(t));
+      if (this.gone(turn)) return void (t.dispose(), b.close());
       this.sheets.set(key, t);
       this.bind();
       this.touch();
@@ -389,6 +415,8 @@ export class HomeWorld {
           // the small copies are only for the soft ground below the end of the picture
           t.minFilter = THREE.LinearMipmapLinearFilter;
           t.needsUpdate = true;
+          await this.chores.add(() => this.renderer.initTexture(t));
+          if (this.disposed) return void (t.dispose(), b.close());
           this.views.set(key, t);
           this.touch();
         })),
@@ -411,6 +439,7 @@ export class HomeWorld {
     }
     const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: S.LEAF_VERT, fragmentShader: `out vec4 outColor;\n${S.LEAF_FRAG.replaceAll("gl_FragColor", "outColor")}`, side: THREE.DoubleSide, toneMapped: false, alphaToCoverage: false, uniforms: { ...this.shared, tLeaf: { value: t } } });
     this.own.push(mat);
+    if (!this.kept.has("leaf")) this.kept.set("leaf", mat);
     g.scene.updateMatrixWorld(true);
     // plan axes (z up) to scene axes (y up)
     const axes = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
@@ -449,6 +478,8 @@ export class HomeWorld {
         this.plants.add(im);
       }
     });
+    await this.tryOn([...this.plants.children], turn);
+    if (this.gone(turn)) return;
     this.scene.add(this.plants);
     this.touch();
   }
@@ -483,6 +514,8 @@ export class HomeWorld {
     const mk = (vert: string, frag: string, extra: U = {}, p: Partial<THREE.ShaderMaterialParameters> = {}) => {
       const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vert, fragmentShader: `out vec4 outColor;\n${frag.replaceAll("gl_FragColor", "outColor")}`, uniforms: { ...u, ...extra }, toneMapped: false, ...p });
       this.own.push(m);
+      const key = vert.length + frag + JSON.stringify(p.defines ?? "") + !!p.transparent;
+      if (!this.kept.has(key)) this.kept.set(key, m);
       return m;
     };
     switch (kind) {
@@ -550,72 +583,166 @@ export class HomeWorld {
         (up === "1" ? upper : group).add(mesh);
       }
       await Promise.all([this.furnish(), this.light()]);
-      if (this.gone(turn)) return group.traverse((n) => (n as THREE.Mesh).geometry?.dispose());
+      const drop = () => group.traverse((n) => (n as THREE.Mesh).geometry?.dispose());
+      if (this.gone(turn)) return drop();
+      this.bind();
+      // programs, points and pictures of the room go to the graphics card before anybody sees it
+      const list2: THREE.Object3D[] = [];
+      group.traverse((n) => (n as THREE.Mesh).isMesh && list2.push(n));
+      await this.tryOn(list2, turn);
+      if (this.gone(turn)) return drop();
       upper.visible = this.roof;
       this.rooms.set(room, group);
+      this.onRooms?.();
       this.scene.add(group);
       this.bind();
       this.cull();
       this.touch(3);
     });
     this.loading.set(room, p);
+    void p.catch(() => {
+      if (this.gone(turn)) return;
+      this.lost.add(room);
+      this.onRooms?.();
+    });
     return p;
   }
 
+  /** draws new things once into a tiny picture, one after the other: then the graphics card knows them, and nothing stands still when they come into view */
+  private async tryOn(list: THREE.Object3D[], turn = -1) {
+    // turn = the interior these things belong to. When another one moves in meanwhile, their pictures are gone already
+    const old = () => this.disposed || (turn >= 0 && turn !== this.turn);
+    if (!list.length || old()) return;
+    const scene = new THREE.Scene();
+    // only borrowed: they keep their real parent
+    scene.children = list;
+    await this.renderer.compileAsync(scene, this.camera).catch(() => undefined);
+    for (const n of list) {
+      if (old()) return;
+      await this.chores.add(() => {
+        if (old()) return;
+        const was = { v: n.visible, c: n.frustumCulled };
+        n.visible = true;
+        n.traverse((q) => (q.frustumCulled = false));
+        scene.children = [n];
+        for (const to of this.fitting) {
+          this.renderer.setRenderTarget(to);
+          this.renderer.render(scene, this.camera);
+        }
+        n.visible = was.v;
+        n.traverse((q) => (q.frustumCulled = was.c));
+      });
+    }
+    scene.children = [];
+  }
   private texture(url: string, data = false) {
     let t = this.pictureTex.get(url);
     if (!t) {
-      t = bitmap(`${ROOT}${url}${this.o.small && (data || url.startsWith("place")) ? "-m" : ""}.webp`).then((b) => {
+      t = bitmap(`${ROOT}${url}${this.o.small && !/-p(-d)?$/.test(url) ? "-m" : ""}.webp`).then(async (b) => {
         const x = new THREE.Texture(b);
         x.flipY = false;
-        x.generateMipmaps = false;
-        x.minFilter = x.magFilter = data ? THREE.NearestFilter : THREE.LinearFilter;
+        x.generateMipmaps = !data;
+        x.minFilter = data ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter;
+        x.magFilter = data ? THREE.NearestFilter : THREE.LinearFilter;
+        if (!data) x.anisotropy = 4;
         x.needsUpdate = true;
+        await this.chores.add(() => this.renderer.initTexture(x));
         return x;
       });
       this.pictureTex.set(url, t);
     }
     return t;
   }
-  /** gets a picture with depth ready for a flight */
-  picture(name: string, shot: Shot) {
+  /** gets a picture with depth ready for a flight. layer 0 is the homepage picture, -1 lies behind it */
+  picture(name: string, shot: Shot, layer = 0) {
     let p = this.pictures.get(name);
     if (!p) {
-      const pic = new Picture(shot, (u, d) => this.texture(u, d), this.o.small, this.shared);
-      const scene = new THREE.Scene();
-      const back = new THREE.Mesh(this.view.geometry, this.view.material);
-      back.frustumCulled = false;
-      back.renderOrder = 5;
-      scene.add(pic.behind ?? back);
-      if (pic.ground) scene.add(pic.ground);
-      const alone = new THREE.Scene();
-      // the group pictures lie over the picture of the whole tower, everything else has the view around it
-      (shot.kind === "flat" && name !== "home" ? alone : scene).add(pic.mesh);
-      p = { pic, scene, alone, load: pic.load().then(async () => {
+      const pic = new Picture(shot, (u, d) => this.texture(u, d), this.o.small);
+      pic.layer(layer);
+      pic.show(false);
+      p = { pic, load: pic.load().then(async () => {
         if (this.disposed) return;
-        const u = pic.mesh.material.uniforms;
-        [u.tPic.value, u.tDepth.value].forEach((t) => this.renderer.initTexture(t as THREE.Texture));
-        await this.renderer.compileAsync(shot.kind === "flat" && name !== "home" ? alone : scene, this.camera).catch(() => undefined);
+        await this.tryOn([pic.mesh]);
+        this.trip.add(pic.mesh);
         this.touch(2);
       }) };
+      p.load = p.load.catch(() => void this.missing.add(name));
+      this.missing.delete(name);
       this.pictures.set(name, p);
     }
     return p;
   }
+  /** is this picture there? One that did not arrive counts too: the flight goes on without it */
   has(name: string) {
-    return !!this.pictures.get(name)?.pic.ready && !!this.pictures.get("home")?.pic.ready;
+    const p = this.pictures.get(name);
+    return !!p && (!!p.pic.mesh.parent || this.missing.has(name));
   }
-  /** how many rooms stand already */
-  standing() {
-    return this.rooms.size;
+  /** can it be drawn? */
+  drawn(name: string) {
+    return !!this.pictures.get(name)?.pic.mesh.parent;
   }
-  /** do these rooms stand already */
+  private readonly missing = new Set<string>();
+  /** pictures of other floors give their memory back */
+  forget(keep: string[]) {
+    for (const [name, { pic, load }] of [...this.pictures]) {
+      if (keep.includes(name)) continue;
+      this.pictures.delete(name);
+      pic.show(false);
+      void load.catch(() => undefined).then(() => {
+        this.trip.remove(pic.mesh);
+        pic.dispose();
+        for (const url of [pic.shot.image, pic.shot.depth]) {
+          void this.pictureTex.get(url)?.then((t) => {
+            (t.image as ImageBitmap).close?.();
+            t.dispose();
+          }).catch(() => undefined);
+          this.pictureTex.delete(url);
+        }
+      });
+    }
+  }
+  /** draws one picture of the flight although nobody sees it: what the graphics card needs for it is ready afterwards. pose() answers null when it is not wanted any more */
+  rehearse(pose: () => Pose | null) {
+    return this.chores.add(() => {
+      const p = pose();
+      if (!p) return;
+      Object.assign(this.pose, p);
+      this.arrive();
+      this.frame(0.001, true);
+    });
+  }
+  private ready: Promise<void> | null = null;
+  /** every room stands, and all that is seen of an open floor has been drawn once: now a flight can end here without a stop */
+  settled = false;
+  settle() {
+    return (this.ready ??= (async () => {
+      const turn = this.turn;
+      await Promise.all((Object.keys(PROBES) as RoomKey[]).map((k) => this.load(k)));
+      if (this.gone(turn)) return;
+      if (!this.tower) {
+        const [t, c] = [floorsBelow(this.shared), coreCap(this.shared)];
+        await this.tryOn([t, c]);
+        if (this.disposed) return;
+        t.visible = c.visible = false;
+        this.scene.add((this.tower = t), (this.core = c));
+      }
+      if (this.gone(turn)) return;
+      for (let i = 0; i < 6; i++) await this.chores.add(() => !this.gone(turn) && this.probe("terrace"));
+      if (this.gone(turn)) return;
+      this.settled = true;
+      this.touch(2);
+    })());
+  }
+  /** do these rooms stand already? One whose file did not arrive counts too, or a view would never open */
   stands(rooms: RoomKey[]) {
-    return rooms.every((k) => this.rooms.has(k));
+    return rooms.every((k) => this.rooms.has(k) || this.lost.has(k));
   }
-  /** shows one layer, or a soft change from a to b */
-  show(a: Layer, b: Layer | null = null, mix = 0, inlay: string[] = [], ink = 0) {
-    this.layers = { a, b, mix, inlay, ink };
+  private readonly lost = new Set<RoomKey>();
+  /** called when a room came or all of them left */
+  onRooms?: () => void;
+  /** real = how much of the 3D home is on screen, 0 to 1. Behind it finished pictures with depth, each with its strength: the first one lies at the back */
+  show(real: number, pictures: [string, number][] = []) {
+    this.layers = { real, pictures };
     this.touch();
   }
 
@@ -663,6 +790,12 @@ export class HomeWorld {
     void this.light();
     void this.loadView();
   }
+  /** the light is there at once: before anybody sees this home, or right at the start of a flight */
+  arrive() {
+    glideLight(this.now, this.target, 1);
+    Object.assign(this.sky, this.skyTo);
+    this.bind();
+  }
   /** no sun today */
   get cloudy() {
     return this.skyTo.clouds > 0.4;
@@ -685,6 +818,12 @@ export class HomeWorld {
     if (this.all === on) return;
     this.all = on;
     this.cull();
+  }
+  /** the home as somebody inside sees it: roof on, all of it real, no pictures of a flight. The rehearsal of a flight leaves it cut open, so a walk asks for this before every picture. Costs nothing when it is so already */
+  inside() {
+    if (this.layers.real !== 1 || this.layers.pictures.length) this.show(1);
+    this.showAll(false);
+    this.setCut(99, true);
   }
   private cull() {
     const see = seenFrom(this.room);
@@ -750,56 +889,75 @@ export class HomeWorld {
     (u.uSunCol.value as THREE.Vector3).set(1.4 * glint, 0.9 * glint, 0.5 * glint);
   }
 
-  /** the reflections of a room belong to one light: take the picture again when the light has changed */
-  private probe(k: RoomKey) {
-    if (!this.rooms.has(k)) return;
+  /** the reflections of a room belong to one light: the picture is taken again when the light has changed */
+  private lightKey() {
     const l = this.now;
-    const key = [...l.sky, l.lamps, l.sun[0][0], l.sun[1][0], l.sun[2][0], this.sky.clouds, this.sky.fog, +this.poolsNow].map((n) => n.toFixed(1)).join();
-    let p = this.probes.get(k);
-    if (p?.key === key) return;
-    if (!p) {
-      p = { rt: new THREE.WebGLCubeRenderTarget(this.o.small ? 64 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), key: "" };
-      this.probes.set(k, p);
-    }
+    return [...l.sky, l.lamps, l.sun[0][0], l.sun[1][0], l.sun[2][0], this.sky.clouds, this.sky.fog, +this.poolsNow].map((n) => n.toFixed(1)).join();
+  }
+  /** takes one of the six sides of the reflection picture, so that it costs little at a time. all = the whole at once. Answers whether there was something to do */
+  private probe(k: RoomKey, all = false) {
     const u = this.roomU.get(k);
-    if (!u) return;
-    p.key = key;
-    const c = new THREE.CubeCamera(0.05, 2000, p.rt);
-    const [x, y, z] = PROBES[k];
-    c.position.set(x, z, -y);
-    const was = this.room;
-    const all = this.all;
+    if (!this.rooms.has(k) || !u) return false;
+    const key = this.lightKey();
+    let p = this.probes.get(k);
+    if (!p) {
+      const rt = new THREE.WebGLCubeRenderTarget(this.o.small ? 64 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+      const cam = new THREE.CubeCamera(0.05, 2000, rt);
+      const [x, y, z] = PROBES[k];
+      cam.position.set(x, z, -y);
+      cam.coordinateSystem = this.renderer.coordinateSystem;
+      cam.updateCoordinateSystem();
+      cam.updateMatrixWorld(true);
+      this.probes.set(k, (p = { rt, key: "", coming: "", side: 0, cam }));
+    }
+    if (!p.side && p.key === key) return false;
+    if (!p.side) p.coming = key;
+    const was = { room: this.room, all: this.all, flash: this.shared.uFlash.value, bias: this.shared.uBias.value, tower: this.tower?.visible, core: this.core?.visible };
     this.all = false;
     this.setRoom(k, true);
     this.life.visible = this.drops.group.visible = false;
-    const flash = this.shared.uFlash.value;
-    this.shared.uFlash.value = 0;
-    this.shared.uMirrorOn.value = 0;
+    if (this.tower && this.core) this.tower.visible = this.core.visible = false;
+    this.shared.uFlash.value = this.shared.uMirrorOn.value = this.shared.uBias.value = 0;
+    const old = p.key ? p.rt.texture : null;
     u.uEnvOn.value = 0;
     u.tEnv.value = this.blackCube.texture; // never read from the picture that is being drawn
-    this.scene.add(c);
-    c.updateMatrixWorld(true);
-    c.update(this.renderer, this.scene);
-    this.scene.remove(c);
-    u.tEnv.value = p.rt.texture;
-    u.uEnvOn.value = 1;
-    this.all = all;
+    const end = all ? 6 : p.side + 1;
+    for (; p.side < end; p.side++) {
+      p.rt.texture.generateMipmaps = p.side === 5;
+      this.renderer.setRenderTarget(p.rt, p.side);
+      this.renderer.render(this.scene, p.cam.children[p.side] as THREE.Camera);
+    }
+    this.renderer.setRenderTarget(null);
+    if (p.side > 5) {
+      p.side = 0;
+      p.key = p.coming;
+    }
+    if (p.key || old) {
+      u.tEnv.value = p.rt.texture;
+      u.uEnvOn.value = 1;
+    }
+    this.all = was.all;
     this.life.visible = this.drops.group.visible = true;
-    this.shared.uFlash.value = flash;
-    this.setRoom(was, true);
+    if (this.tower && this.core) [this.tower.visible, this.core.visible] = [!!was.tower, !!was.core];
+    this.shared.uFlash.value = was.flash;
+    this.shared.uBias.value = was.bias;
+    this.setRoom(was.room, true);
+    return true;
   }
 
   resize(w: number, h: number) {
     if (!w || !h) return;
     this.w = w;
     this.h = h;
-    const pixel = Math.min(window.devicePixelRatio || 1, this.o.small ? 1.5 : 1.6) * this.part;
-    this.renderer.setPixelRatio(pixel);
-    this.renderer.setSize(w, h, false);
-    const [a, b] = [Math.round(w * pixel), Math.round(h * pixel)];
-    this.post.resize(a, b);
+    const { ratio, out, size: [a, b] } = this.size.fit(w, h);
+    const c = this.renderer.domElement;
+    // a new size makes the canvas empty for a moment: only when it is really another one
+    if (c.width !== out[0] || c.height !== out[1]) {
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(w, h, false);
+    }
+    this.post.resize(a, b, ...out);
     this.mirrorRT?.setSize(a >> 1, b >> 1);
-    this.secondRT?.setSize(a, b);
     this.veil = 0;
     (this.shared.uRes.value as THREE.Vector2).set(a, b);
     this.touch(2);
@@ -822,7 +980,7 @@ export class HomeWorld {
     c.fov = a < 1.25 ? Math.min(82, 2 * Math.atan(Math.tan((p.fov * RAD) / 2) * Math.min(1.45, 1.25 / a) ** 0.62) / RAD) : p.fov;
     c.aspect = a;
     // high above the home nothing is near: a longer first distance gives cleaner thin edges far away
-    c.near = Math.min(1.5, Math.max(0.1, (p.z - 4) * 0.06));
+    c.near = this.layers.real > 0 ? Math.min(1.5, Math.max(0.1, (p.z - 4) * 0.06)) : 1.5;
     c.position.set(p.x, p.z, -p.y);
     const cp = Math.cos(p.pitch * RAD);
     c.lookAt(p.x + Math.cos(p.yaw * RAD) * cp, p.z + Math.sin(p.pitch * RAD), -(p.y + Math.sin(p.yaw * RAD) * cp));
@@ -900,13 +1058,21 @@ export class HomeWorld {
       moved = true;
     }
     this.drops.show(a.rain, a.snow);
-    this.dropsOut.show(a.rain, a.snow);
     return moved || a.rain > 0.01 || a.snow > 0.01;
   }
 
+  /** did the camera move in the last picture, and where it was */
+  moving = false;
+  private stood: number[] = [];
   /** draws only when something moved */
-  frame(dt: number, moving: boolean) {
+  frame(dt: number, going: boolean) {
     this.time += dt;
+    // a camera that is led from outside (the flight) moves too: added together, its pictures would smear
+    const p = this.pose;
+    const at = [p.x, p.y, p.z, p.yaw, p.pitch, p.fov, this.shared.uCut.value as number, ...(p.frame ?? [])];
+    this.moving = going || at.length !== this.stood.length || at.some((v, i) => Math.abs(v - this.stood[i]) > 1e-5);
+    this.stood = at;
+    const moving = this.moving;
     this.shared.uTime.value = this.time;
     const moved = glideLight(this.now, this.target, 1 - Math.exp(-dt * 1.7));
     if (moved) {
@@ -914,14 +1080,8 @@ export class HomeWorld {
       this.touch(2);
     }
     if (this.weather(dt)) this.touch(2);
-    // a little smaller while the visitor moves, so that walking stays smooth. Full sharpness when the visitor stands still
     this.still = moving ? 0 : this.still + dt;
-    const size = this.still > 0.45 ? (this.scale < 0.7 ? this.scale * 1.25 : 1) : this.scale;
-    if (size !== this.part && !this.veil) {
-      this.part = size;
-      this.resize(this.w, this.h);
-    }
-    if (!moving && !this.dirty && !this.veil && this.quiet()) return false;
+    if (!moving && !this.dirty && !this.veil && this.post.full && this.quiet()) return false;
     this.dirty = Math.max(0, this.dirty - 1);
     this.placeCamera();
     this.setRoom(roomAt(this.pose.x, this.pose.y));
@@ -932,44 +1092,49 @@ export class HomeWorld {
     }
     this.apply();
     this.renderer.info.reset();
-    const { a, b, mix } = this.layers;
-    const real = (a === "home3d" ? 1 - (b && b !== "home3d" ? mix : 0) : 0) + (b === "home3d" ? mix : 0);
+    const { real, pictures } = this.layers;
+    const home = real > 0.001;
+    const flat = real < 0.999;
     this.post.last.uniforms.uBloom.value = 0.1 + 0.2 * real;
     this.post.last.uniforms.uVignette.value = 0.32 * real;
     this.post.last.uniforms.uDash.value = this.dash;
     this.getUsedTo(dt, real);
-    if (!this.tower && this.all && real > 0) this.scene.add((this.tower = floorsBelow(this.shared)), (this.core = coreCap(this.shared)));
+    if (!this.tower && this.all && home) this.scene.add((this.tower = floorsBelow(this.shared)), (this.core = coreCap(this.shared)));
     if (this.tower && this.core) {
       this.tower.visible = this.all;
       this.core.position.y = this.shared.uCut.value - 0.004;
       this.core.visible = this.all && this.shared.uCut.value < 3;
     }
-    const home = a === "home3d" || (b === "home3d" && mix > 0.001);
     if (home) {
       this.reflections(moved);
       this.mirror();
     }
-    // the whole picture moves by less than one point, another way every time
-    const [jx, jy] = this.post.shift(!moving && home && !this.veil && moved < 0.002);
-    const calm = jx !== 0 || jy !== 0;
-    if (calm) {
+    // standing still, the whole picture moves by less than one point, another way every time, and all of them are added together.
+    // Falling rain and snow would melt away in a long sum
+    const falls = this.sky.rain + this.sky.snow > 0.01;
+    const move = this.post.shift(!moving && !flat && !this.veil && !falls && this.still > 0.12 && moved < 0.002);
+    // the sum shows finer things than one picture: the patterns are read as fine as the screen can show them
+    this.shared.uBias.value = move ? -Math.log2(this.renderer.domElement.width / this.post.main.width) - 0.25 : 0;
+    if (move) {
       const e = this.camera.projectionMatrix.elements;
-      e[8] += (2 * jx) / this.post.main.width;
-      e[9] += (2 * jy) / this.post.main.height;
+      e[8] += (2 * move[0]) / this.post.main.width;
+      e[9] += (2 * move[1]) / this.post.main.height;
       this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
     }
-    this.draw(a, this.post.main);
-    if (b && mix > 0.001) {
-      if (!this.secondRT) this.secondRT = new THREE.WebGLRenderTarget(this.post.main.width, this.post.main.height, { type: THREE.HalfFloatType, samples: 2 });
-      this.draw(b, this.secondRT);
-      this.post.blend(this.secondRT.texture, mix);
+    if (flat) this.fly(pictures);
+    if (home) {
+      const r = this.renderer;
+      r.setRenderTarget(this.post.take(!!move && this.post.gathering));
+      r.setClearColor(0x2a3340, 1);
+      r.clear();
+      r.render(this.scene, this.camera);
+      if (flat) this.post.blend(1 - real);
     }
     // only the home itself: the pictures of the tower have their shadows from Blender
-    this.post.contact(this.camera, a === "home3d" ? 0.85 * real : 0);
+    this.post.contact(this.camera, home ? 0.85 * real : 0);
     const sun = this.sunOnScreen();
     sun.on *= real;
-    // falling rain and snow would melt away in a long sum
-    this.post.finish(sun, this.time, calm ? (this.sky.rain + this.sky.snow > 0.01 ? 2 : 12) : 0);
+    this.post.finish(sun, this.time, move ? 40 : 0, move ?? undefined);
     if (this.veil > 0) {
       this.veil = Math.max(0, this.veil - dt / 1.1);
       this.post.veil(this.veil * this.veil * (3 - 2 * this.veil));
@@ -990,50 +1155,34 @@ export class HomeWorld {
     // outside and at night the light stays as it is
     u.uEye.value = this.all ? 0 : real * (1 - this.eye) * (v[0] + v[1] + 0.35 * v[2]);
   }
-  private draw(layer: Layer, to: THREE.WebGLRenderTarget) {
+  /** the pictures of the flight, all in one go: every layer has its own part of the depth, so the closer picture covers the one behind it */
+  private fly(list: [string, number][]) {
     const r = this.renderer;
-    const p = layer === "home3d" ? null : this.pictures.get(layer);
-    p?.pic.seenFrom(this.camera.position, this.base, 1, false);
-    r.setRenderTarget(to);
+    const on = new Map(list);
+    const torn = this.drawn("back");
+    for (const [name, { pic }] of this.pictures) {
+      const ink = pic.ready ? (on.get(name) ?? 0) : 0;
+      pic.show(ink > 0.002);
+      if (ink > 0.002) pic.strengthAt(this.base, ink, torn);
+    }
+    r.setRenderTarget(this.post.take(true));
     r.setClearColor(0x2a3340, 1);
     r.clear();
-    r.render(p ? p.scene : this.scene, this.camera);
-    const { inlay, ink } = this.layers;
-    if (!p) return;
-    if (p.pic.shot.kind === "round" && this.sky.rain + this.sky.snow > 0.01) {
-      r.autoClear = false;
-      r.render(this.outside, this.camera);
-      r.autoClear = true;
-    }
-    if (ink <= 0.001) return;
-    r.autoClear = false;
-    // closer pictures of the same tower, laid over the first one. The most important one comes last
-    for (const name of inlay) {
-      const q = this.pictures.get(name);
-      if (!q?.pic.ready) continue;
-      q.pic.seenFrom(this.camera.position, this.base, ink, true);
-      r.clearDepth();
-      r.render(q.alone, this.camera);
-    }
-    r.autoClear = true;
+    r.render(this.trip, this.camera);
   }
-  private wait = 0;
+  /** at most one side of one room for each picture of the page: what is missing comes first, then what stands in an old light */
   private reflections(moved: number) {
-    // while the light changes, the reflections follow a few times a second: enough for the eye, light for the graphics chip
-    this.wait = moved < 0.002 ? 0 : (this.wait + 1) % 8;
     const now: RoomKey = this.all ? "terrace" : this.room;
-    if (this.wait === 0 || !this.probes.has(now)) this.probe(now);
-    if (this.all) return;
-    // one neighbour per frame, so that walking through a door costs nothing extra
-    for (const k of seenFrom(this.room)) {
-      const p = this.probes.get(k);
-      if (k !== this.room && this.rooms.has(k) && !p) {
-        this.probe(k);
-        this.touch();
-        break;
-      }
+    if (!this.probes.get(now)?.key) return void this.probe(now, true);
+    if (this.all) return void this.probe(now);
+    const near = [...seenFrom(this.room)].filter((k) => k !== now && this.rooms.has(k));
+    const first = near.find((k) => !this.probes.get(k)?.key);
+    if (first) {
+      this.probe(first);
+      return this.touch();
     }
-    if (moved < 0.002) for (const k of seenFrom(this.room)) if (this.probes.has(k)) this.probe(k);
+    if (this.probe(now)) return this.touch();
+    if (moved < 0.002 && near.some((k) => this.probe(k))) this.touch();
   }
   /** water, stars and curtains keep moving at a slower pace when the visitor stands still */
   private beat = 0;
@@ -1048,19 +1197,19 @@ export class HomeWorld {
     return { x: v.x * 0.5 + 0.5, y: v.y * 0.5 + 0.5, on: on * (l.view[2] * 0.2 + l.view[0] * 0.18 + l.view[1] * 0.1) };
   }
 
-  /** slower computers get fewer pixels, not less light */
+  /** slower computers get fewer points, not less light */
   measure(ms: number) {
-    this.slow = this.slow * 0.94 + ms * 0.06;
-    if (this.slow > 22 && this.scale > 0.6) {
-      this.scale = Math.max(0.6, this.scale * 0.88);
-      this.slow = 15;
-    }
+    if (!this.veil && this.size.measure(ms)) this.resize(this.w, this.h);
   }
 
   dispose() {
     this.disposed = true;
+    this.chores.stop();
+    this.tilePics.dispose();
     this.empty();
-    [this.life, this.drops.group, this.dropsOut.group].forEach((g) => g.traverse((n) => {
+    this.kept.forEach((m) => m.dispose());
+    this.fitting.forEach((t) => (t.depthTexture?.dispose(), t.dispose()));
+    [this.life, this.drops.group].forEach((g) => g.traverse((n) => {
       const m = n as THREE.Mesh;
       m.geometry?.dispose();
       (m.material as THREE.Material | undefined)?.dispose();
@@ -1084,7 +1233,6 @@ export class HomeWorld {
     this.pictures.forEach((p) => p.pic.dispose());
     dropGrids();
     this.pictureTex.forEach((p) => void p.then((t) => t.dispose()));
-    this.secondRT?.dispose();
     this.blackCube.dispose();
     this.mirrorRT?.dispose();
     this.post.dispose();

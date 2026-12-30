@@ -13,13 +13,14 @@ import { SITE } from "@/data/site";
 import { BackToTower } from "./BackToTower";
 import { PriceButton } from "@/components/contact/PriceButton";
 import { whenAwake } from "@/lib/awake";
-import { ScrollTrigger, gsap, prefersReduced, useGSAP } from "@/lib/gsap";
+import { afterFirstPicture } from "@/lib/firstPicture";
+import { ScrollTrigger, gsap, prefersReduced, useGSAP, measureFirst } from "@/lib/gsap";
 import { ownStops, takeArrows } from "@/lib/parts";
 import { useQuery } from "@/lib/query";
+import { glide, perSecond } from "@/lib/pace";
 import { lockScroll as lock, placeScroll, waitAt } from "@/lib/scroll";
 import { homeLink, pickFloor, tour, type View } from "@/lib/tour";
-import { ROOM_POSE, nextSpots, perSecond, placeAt, type Stop } from "@/webgl/world/path";
-import { glide } from "@/webgl/world/rig";
+import { ROOM_POSE, nextSpots, placeAt, type Stop } from "@/webgl/world/path";
 import { EYE } from "@/webgl/world/rooms";
 import { wayOf } from "@/webgl/world/ways";
 
@@ -161,12 +162,15 @@ export function Home3D() {
   };
 
   useGSAP(
-    () => {
+    (_, safe) => {
       const note = (p: number) => {
         if (Math.abs(p - progress.current) > 1e-6) last.current = { time: performance.now(), dir: p > progress.current ? 1 : -1 };
         progress.current = p;
       };
-      ScrollTrigger.create({ id: "home3d", trigger: root.current, start: "top top", end: () => `+=${Math.round(lane().total)}`, pin: true, anticipatePin: 1, invalidateOnRefresh: true, onUpdate: (s) => note(s.progress), onRefresh: (s) => note(s.progress) });
+      const hold = safe?.(() => {
+        measureFirst(ScrollTrigger.create({ id: "home3d", trigger: root.current, start: "top top", end: () => `+=${Math.round(lane().total)}`, pin: true, anticipatePin: 1, invalidateOnRefresh: true, onUpdate: (s) => note(s.progress), onRefresh: (s) => note(s.progress) }));
+      });
+      return hold && afterFirstPicture(hold as () => void);
     },
     { scope: root },
   );

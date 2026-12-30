@@ -131,10 +131,11 @@ export function ChooseFloor() {
         </ol>
       </div>
         <OpenedFloor />
+      {/* on a phone short and small: the arrow buttons stand right beside it */}
       <div ref={tag} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 opacity-0 transition-opacity duration-700 short:hidden">
-        <div className="flex -translate-y-1/2 items-center gap-2.5 text-lamp">
-          <span className="block h-px w-8 bg-lamp wide:w-12" />
-          <span className="whitespace-nowrap font-display text-[24px] leading-none wide:text-[28px]">{floor}</span>
+        <div className="flex -translate-y-1/2 items-center gap-1.5 text-lamp sm:gap-2.5">
+          <span className="block h-px w-3 bg-lamp sm:w-8 wide:w-12" />
+          <span className="whitespace-nowrap font-display text-[20px] leading-none sm:text-[24px] wide:text-[28px]">{floor}</span>
         </div>
       </div>
     </SceneSection>

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useSyncExternalStore } from "react";
 import { GROUPS, floorNote, groupOf } from "@/data/floors";
 import { director } from "@/lib/director";
-import { prefersReduced } from "@/lib/gsap";
+import { ScrollTrigger, prefersReduced } from "@/lib/gsap";
 import { hold, journey } from "@/lib/journey";
 import { lockScroll as lock, placeScroll } from "@/lib/scroll";
 import { homeLink, pickFloor, tour, tourLooks } from "@/lib/tour";
@@ -13,11 +13,13 @@ import { PriceButton } from "@/components/contact/PriceButton";
 import { Words } from "@/components/ui/Reveal";
 import { useTick } from "@/components/world/useTick";
 import type { Pose } from "@/webgl/world/HomeWorld";
-import { floorFlight, groupNo, prepareFloor } from "@/webgl/world/flight";
+import { floorFlight, floorReady, groupNo, isTall, onlyFloor, prepareFloor } from "@/webgl/world/flight";
 import { ABOVE, aboveFor } from "@/webgl/world/rig";
 
 /** where the flight is going: 1 = open the floor, 0 = back to the tower */
-const plan = { to: 0, next: 0, pictures: "", from: 0, slide: 1 };
+const plan = { to: 0, next: 0, pictures: "", alone: "", from: 0, slide: 1 };
+// tests stop the flight anywhere with this (website-tools/tests/still_flight.py)
+if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") Object.assign(window, { flightPlan: plan });
 export function openFloor(floor: number) {
   if (journey.get().floor) return;
   plan.to = 1;
@@ -51,11 +53,15 @@ const ARROW = (down: boolean) => (
 const never = () => () => undefined;
 /** The chosen floor, open from above, with the way inside. */
 export function OpenedFloor() {
-  const { floor, flight, ready } = journey.use((s) => s);
+  // only what changes the words on the page: the flight itself moves on every picture and must not draw the page again
+  const floor = journey.use((s) => s.floor);
+  const ready = journey.use((s) => s.ready);
+  const late = journey.use((s) => s.flight > 0.52);
+  const open = journey.use((s) => s.flight > 0.93);
   const moving = tour.use((s) => s.moving);
   const here = useSyncExternalStore(never, () => true, () => false);
   const lit = useRef(false);
-  const shown = floor > 0 && flight > 0.93;
+  const shown = floor > 0 && open;
 
   useTick("floor", (w, dt) => {
     const s = journey.get();
@@ -63,23 +69,30 @@ export function OpenedFloor() {
     if (!lit.current) {
       lit.current = true;
       w.world.setLooks(tourLooks("evening"));
+      if (!s.flight) w.world.arrive();
     }
-    const key = `${plan.next || s.floor}`;
+    const key = `${plan.next || s.floor}${isTall(w.world.aspect)}`;
     if (plan.pictures !== key) {
       plan.pictures = key;
-      void prepareFloor(w.world, plan.next || s.floor);
+      void prepareFloor(w.world, plan.next || s.floor).catch(() => undefined);
+    }
+    // arrived: the pictures of the floor before are not needed any more
+    if (s.flight === 1 && !plan.next && plan.alone !== key) {
+      plan.alone = key;
+      onlyFloor(w.world, s.floor);
     }
     w.world.air = 0;
-    // the way takes its time; it waits for the rooms when the line is slow
-    const time = prefersReduced() ? 0.01 : 9;
+    // everything is ready before the click when the visitor has looked at the floor for a moment. If not, the flight waits in front of the terraces
+    void w.world.settle();
+    const time = prefersReduced() ? 0.01 : 7;
     let t = s.flight;
     const goal = plan.next ? 0.5 : plan.to;
     const step = dt / time;
-    const here_ = w.world.has(`g${groupNo(s.floor)}`);
-    const top = !here_ ? (plan.slide < 1 || t >= 0.5 ? 0.5 : 0) : plan.slide < 1 ? 0.5 : w.world.standing() < 16 ? 0.53 : 1;
+    const here_ = floorReady(w.world, s.floor);
+    const top = !here_ ? (plan.slide < 1 || t >= 0.5 ? 0.5 : 0) : plan.slide < 1 ? 0.5 : !w.world.settled ? 0.53 : 1;
     if (t < goal) t = Math.min(goal, t + step, Math.max(t, top));
     else if (t > goal) t = Math.max(goal, t - step * 1.35);
-    if (plan.next && t <= 0.5001 && w.world.has(`g${groupNo(plan.next)}`)) {
+    if (plan.next && t <= 0.5001 && floorReady(w.world, plan.next)) {
       const f = plan.next;
       plan.next = 0;
       if (groupNo(f) !== groupNo(s.floor)) {
@@ -88,7 +101,6 @@ export function OpenedFloor() {
         plan.from = f > s.floor ? -2.6 : 2.6;
         plan.slide = 0;
       }
-      plan.pictures = `${f}`;
       journey.set({ floor: f });
     }
     if (plan.slide < 1) plan.slide = Math.min(1, plan.slide + dt / 2.2);
@@ -116,7 +128,7 @@ export function OpenedFloor() {
     () => () => {
       lock(false);
       plan.to = plan.next = 0;
-      plan.pictures = "";
+      plan.pictures = plan.alone = "";
       hold.world = null;
     },
     [],
@@ -134,6 +146,14 @@ export function OpenedFloor() {
     return () => window.removeEventListener("keydown", key);
   }, [floor]);
 
+  // a turned phone or a window of another size changes the length of the page: it is put back to this floor, or other sections would show through
+  useEffect(() => {
+    if (!floor) return;
+    const back = () => placeScroll("floors", (floor - 1) / 39);
+    ScrollTrigger.addEventListener("refresh", back);
+    return () => ScrollTrigger.removeEventListener("refresh", back);
+  }, [floor]);
+
   // keyboard and screen reader follow: into the opened floor, and back to the button afterwards
   const box = useRef<HTMLDivElement>(null);
   const was = useRef(0);
@@ -147,7 +167,7 @@ export function OpenedFloor() {
   const g = GROUPS[groupOf(floor)];
   return createPortal(
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Floor ${floor}`} className="outline-none fixed inset-0 z-30 flex touch-none flex-col justify-end text-stone">
-      {(!ready || (moving && flight > 0.52 && !shown)) && <p role="status" className="absolute inset-x-0 top-1/2 text-center">Getting floor {floor} ready</p>}
+      {(!ready || (moving && late && !shown)) && <p role="status" className="absolute inset-x-0 top-1/2 text-center">Getting floor {floor} ready</p>}
       <div aria-hidden="true" className={`scrim transition-opacity duration-700 ${shown ? "opacity-100" : "opacity-0"}`} />
       <div inert={!shown} className={`shell relative flex flex-col gap-4 pb-5 transition-opacity duration-700 md:pb-8 ${shown ? "opacity-100" : "opacity-0"}`}>
         {shown && (

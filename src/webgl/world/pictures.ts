@@ -1,102 +1,112 @@
 import * as THREE from "three";
-import { SKY_PARS } from "./shaders";
 
 const RAD = Math.PI / 180;
-/** Finished Blender pictures that keep their depth: the camera can move through them, so a flight is a real move and not a zoom. */
-export type Shot =
-  | { kind: "flat"; at: [number, number, number]; yaw: number; pitch: number; lens: number; aspect: number; lift: number; image: string; depth: string }
-  | { kind: "round"; at: [number, number, number]; yaw: number; half: number; low: number; high: number; image: string; depth: string };
+/**
+ * Finished Blender pictures that keep their depth: the camera can move through them, so a flight is a real move and not a zoom.
+ * win = what the picture shows, as slopes seen from its camera: left, right, bottom, top. grid = how many points its depth has.
+ */
+export type Shot = { at: [number, number, number]; yaw: number; pitch: number; win: [number, number, number, number]; image: string; depth: string; grid: [number, number]; /** a closer picture: sky and lake stay with the big one, and its border is soft */ inlay: boolean; /** only what is near, without its sky and lake */ alone?: boolean; /** the middle part for upright screens: they see nothing else, and get it finer */ tall?: boolean; /** lies behind all others and has no holes */ back?: boolean };
 
 export const FLOOR_H = 3.45;
 export const floorBase = (f: number) => 8.4 + (f - 1) * FLOOR_H;
 const groupZ = (g: number) => 8.4 + ((g - 1) * 5 + 2) * FLOOR_H + 1.2;
 
-export const HOME_SHOT: Shot = { kind: "flat", at: [-44, -146, 27], yaw: 75.5, pitch: 9, lens: 13.859649, aspect: 16 / 9, lift: 0.0696272, image: "flight/home-wide", depth: "flight/home-wide-d" };
-export const groupShot = (g: number): Shot => {
-  const z = groupZ(g);
-  const [dx, dy, dz] = [25.5, 37, -3];
-  return { kind: "flat", at: [-25, -41, z + 3], yaw: Math.atan2(dy, dx) / RAD, pitch: Math.atan2(dz, Math.hypot(dx, dy)) / RAD, lens: 40, aspect: 4 / 3, lift: 0, image: `flight/g${g}`, depth: `flight/g${g}-d` };
+type Four = [number, number, number, number];
+/** a part of a picture (left, right, bottom, top, from 0 to 1) as slopes. lift = the camera shift of Blender */
+const slopes = (lens: number, aspect: number, lift = 0, [l, r, b, t]: Four = [0, 1, 0, 1]): Four => {
+  const w = 36 / lens;
+  return [(l - 0.5) * w, (r - 0.5) * w, ((b - 0.5) / aspect + lift) * w, ((t - 0.5) / aspect + lift) * w];
+};
+const aim = (at: number[], to: number[]) => {
+  const [dx, dy, dz] = to.map((v, i) => v - at[i]);
+  return { yaw: Math.atan2(dy, dx) / RAD, pitch: Math.atan2(dz, Math.hypot(dx, dy)) / RAD };
 };
 
+/** the camera of the homepage picture. The same numbers stand in seven places, see CLAUDE.md */
+const HOME = { at: [-44, -146, 27] as [number, number, number], yaw: 75.5, pitch: 9 };
+const LENS = 13.859649;
+const LIFT = 0.0696272;
+export const HOME_SHOT: Shot = { ...HOME, win: slopes(LENS, 16 / 9, LIFT), image: "flight/home-wide", depth: "flight/home-wide-d", grid: [960, 540], inlay: false };
+/** lake, mountains and lawn without the tower and the trees, from 80 m up, where nothing hides the ground: shows wherever the camera looks past an edge of the other pictures. Numbers as in 3d-models/scripts/tower_hd.py */
+export const BACK_SHOT: Shot = { at: [HOME.at[0], HOME.at[1], 80], yaw: HOME.yaw, pitch: 0, win: [-1.4, 1.3, -1.2, 1.1], image: "flight/back", depth: "flight/back-d", grid: [960, 818], inlay: false, back: true };
+/** the tower alone out of the same picture, as fine as an 8K screen. Numbers as in 3d-models/scripts/tower_hd.py */
+export const TILE: Four = [0.4336, 0.6016, 0.039, 0.845];
+export const TOWER_SHOT: Shot = { ...HOME, win: slopes(LENS, 16 / 9, LIFT, TILE), image: "flight/tower", depth: "flight/tower-d", grid: [430, 1160], inlay: true, alone: true };
+/** in front of the terraces of these five floors */
+export const groupShot = (g: number, tall = false): Shot => {
+  const z = groupZ(g);
+  const at: [number, number, number] = [-25, -41, z + 3];
+  const win = slopes(40, 4 / 3);
+  const shot = { at, ...aim(at, [0.5, -4, z]), inlay: true };
+  return tall ? { ...shot, win: [-0.27, 0.27, win[2], win[3]], image: `flight/g${g}-p`, depth: `flight/g${g}-p-d`, grid: [486, 608], tall } : { ...shot, win, image: `flight/g${g}`, depth: `flight/g${g}-d`, grid: [960, 720] };
+};
+
+const soft = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** the way of the camera from the homepage picture to the terraces of a group, in metres above the ground. t = part of the flight, there at 0.56 */
+export function wayTo(g: number, t: number) {
+  const n = groupShot(g);
+  const [a, e] = [soft(0, 0.56, t), soft(0.06, 0.56, t)];
+  return { at: [mix(HOME.at[0], n.at[0], a), mix(HOME.at[1], n.at[1], a), mix(HOME.at[2], n.at[2], soft(0, 0.5, t))] as [number, number, number], yaw: mix(HOME.yaw, n.yaw, e), pitch: mix(HOME.pitch, n.pitch, e) };
+}
+/** Five pictures taken on this way, so that each one is only seen from close to its own place: when, its edges left, right, below, above, and left and right of the part for upright screens. Numbers as in both tower_hd.py */
+export const WAY: [t: number, win: Four, tall: [number, number]][] = [
+  [0.13, [-1.46, 1.38, -0.65, 0.95], [-0.62, 0.56]],
+  [0.22, [-1.42, 1.17, -0.6, 0.94], [-0.62, 0.56]],
+  [0.31, [-1.24, 0.96, -0.53, 0.81], [-0.58, 0.54]],
+  [0.39, [-0.95, 0.84, -0.5, 0.63], [-0.5, 0.53]],
+  [0.455, [-0.7, 0.67, -0.43, 0.5], [-0.4, 0.44]],
+];
+export const wayShot = (g: number, i: number, tall = false): Shot => {
+  const [t, all, middle] = WAY[i - 1];
+  const win: Four = tall ? [middle[0], middle[1], all[2], all[3]] : all;
+  const fine = tall ? 300 : 420;
+  const name = `flight/w${g}-${i}${tall ? "-p" : ""}`;
+  return { ...wayTo(g, t), win, image: name, depth: `${name}-d`, grid: [Math.round(fine * (win[1] - win[0])), Math.round(fine * (win[3] - win[2]))], inlay: true, tall };
+};
+
+/*
+ * The points of the grid are counted, not stored: one row of cells, drawn again for every row of the picture. The depth file holds the finished distance,
+ * so one point costs one look into the file. Seen from another place than its own, the cloth would stretch behind the edges of things: there it is torn, and the
+ * picture behind it shows, at last the one without the tower. Which cells are torn stands in the depth file too, in blue. The cloth of a tree
+ * reaches a little over its leaves: what is not tree there is transparent in the picture, so every leaf keeps its exact edge (torn() and ink() in website-tools/tower_hd.py).
+ */
 const VERT = /* glsl */ `
-uniform sampler2D tDepth; uniform vec3 uAt, uF, uR, uU; uniform vec4 uP; uniform float uNear, uFar, uRound, uBase, uDeep, uFill; uniform vec2 uPx;
-out vec2 vUv; out float vCut; out vec3 vAt; out vec3 vRay;
-float dist(vec2 u) { vec3 c = texture(tDepth, u).rgb; float v = (c.r * 65280. + c.g * 255.) / 65535.; return uNear * exp(v * log(uFar / uNear)); }
+uniform highp sampler2D tDepth; uniform vec3 uAt, uF, uR, uU; uniform vec4 uWin; uniform float uNear, uFar, uBase, uTear; uniform vec2 uGrid;
+out vec2 vUv; out vec3 vAt; flat out float vOpen;
 void main() {
-  vUv = uv; float d = dist(uv), a = d, b = d;
-  for (int i = 0; i < 9; i++) { if (i == 4) continue; vec2 o = vec2(i % 3 - 1, i / 3 - 1); float e = dist(clamp(uv + o * uPx, .001, .999)); a = min(a, e); b = max(b, e); }
-  vCut = b / a;
-  // small steps, like a slab in front of its glass, become a soft ramp: a hard step would show the points of the grid as teeth
-  if (uRound < .5 && vCut < 1.16) { float s = d * 2., n = 2.; for (int y = -2; y <= 2; y++) for (int x = -1; x <= 1; x++) { float e = dist(clamp(uv + vec2(x, y) * uPx * .5, .001, .999)), w = abs(log(e / d)) > .15 ? 0. : (x == 0 ? 1. : .6) * (1. - abs(float(y)) * .28); s += e * w; n += w; } d = s / n; }
-  vec3 r;
-  if (uDeep < 0. || uFill > .5) vCut = 1.;
-  if (uRound > .5) { float lo = (uv.x - .5) * 2. * uP.x, la = mix(uP.y, uP.z, uv.y); r = uF * cos(lo) * cos(la) + uR * sin(lo) * cos(la) + vec3(0, 1, 0) * sin(la); }
-  else r = uF + uR * (uv.x - .5) * 2. * uP.x + uU * ((uv.y - .5) * 2. * uP.y + uP.z);
-  d = min(d, uRound > .5 ? 900. : 2400.); if (uRound > .5) d = uDeep < 0. ? 880. : exp(mix(log(60.), log(d), uDeep)); if (uFill > .5) d *= 1.015; vec3 w = uAt + r * d; vAt = w; w.y -= uBase; vRay = w - cameraPosition;
-  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+  int n = int(uGrid.x); vUv = vec2(gl_VertexID % n, gl_InstanceID + gl_VertexID / n) / (uGrid - 1.);
+  vec2 c = texelFetch(tDepth, ivec2(vUv * vec2(textureSize(tDepth, 0) - 1) + .5), 0).rg;
+  float d = uNear * exp((c.r * 65280. + c.g * 255.) / 65535. * log(uFar / uNear));
+  vec3 w = uAt + (uF + uR * mix(uWin.x, uWin.y, vUv.x) + uU * mix(uWin.z, uWin.w, vUv.y)) * (d > uFar * .97 ? 6e4 : d);
+  // at its own place a picture is whole. Its edges open softly when the camera leaves it
+  vOpen = uTear * smoothstep(.5, 5., distance(cameraPosition + vec3(0., uBase, 0.), uAt));
+  vAt = w; w.y -= uBase; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z = min(gl_Position.z, gl_Position.w * .99999); // mountains and sky stand still, however far the camera flies
 }`;
 const FRAG = /* glsl */ `
-precision highp float; in vec2 vUv; in float vCut; in vec3 vRay, vAt; uniform sampler2D tPic, tPicB, tDepth; uniform float uTime, uRound, uFill;
-float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-/* what moves here: 1 to 100 = leaves and flowers in the breeze, 150 = still water, 220 = falling water */
-float gain_ = 1.;
-vec2 alive(vec2 u) {
-  vec2 sz = vec2(textureSize(tDepth, 0)), q = u * sz - .5, f = fract(q); ivec2 i = ivec2(floor(q)), m = ivec2(sz) - 1; float a = 0., still = 0., fall = 0.;
-  for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); float b = texelFetch(tDepth, clamp(i + o, ivec2(0), m), 0).b * 255., w = (o.x == 1 ? f.x : 1. - f.x) * (o.y == 1 ? f.y : 1. - f.y); a += b < 101. ? b * w : 0.; still += b > 120. && b < 180. ? w : 0.; fall += b > 180. ? w : 0.; }
-  vec2 d = vec2(0.); float t = uTime;
-  if (a > .5) { float gust = .45 + .55 * vn(vec2(u.x * 9. - t * .22, t * .11)); float s = sin(u.x * 210. + u.y * 130. + t * 1.3) * .6 + sin(u.x * 520. - u.y * 410. + t * 2.7) * .4; d += vec2(1., .22) * (s * gust + gust * .5) * a * .0000105; }
-  if (still > .01) { float w = vn(vec2(u.x * 260. + t * .5, u.y * 1500. - t * 1.1)) + vn(vec2(u.x * 410. - t * .7, u.y * 2300. + t * 1.6)) - 1.; d += vec2(.25, 1.) * w * .0021 * still; gain_ += w * .10 * still; }
-  if (fall > .01) { float w = vn(vec2(u.x * 1900., u.y * 70. + t * 7.5)) * .6 + vn(vec2(u.x * 3400., u.y * 150. + t * 12.)) * .4; gain_ += (w - .5) * .62 * fall; d += vec2((w - .5) * .0009, 0.) * fall; }
-  return d;
-}
-/* the ground layer: only the garden, which lies 48 m above the lake. Where the picture shows the lake it takes the colour of lawn and trees */
-uniform vec3 uAt; uniform float uNear, uFar, uInlay;
-bool garden() { return vAt.y < 15. && vAt.y > -4. && -vAt.z < 74.; }
-bool lawn() { vec3 k = texture(tDepth, vUv).rgb; return uNear * exp((k.r * 65280. + k.g * 255.) / 65535. * log(uFar / uNear)) > 1.3 * distance(vAt, uAt); }
-uniform float uGain, uKeep, uMix, uAlpha, uSoft, uK, uKB, uEve, uEveB, uRain, uSnow, uLampOn; out vec4 outColor;
-${SKY_PARS}
-float far_(vec2 k) { return uNear * exp((k.x * 65280. + k.y * 255.) / 65535. * log(uFar / uNear)); }
-/* a picture taken in the soft light after sunset, used as a cloudy day: grey instead of violet, and as bright as the clouds allow. Lamps keep their strength */
-vec3 grey(vec3 c, float eve) {
-  float o = dot(uOver, vec3(.3, .58, .12)), l = dot(c, vec3(.3, .58, .12)), lamp = smoothstep(1.6, 2.6, c.r / (c.b + .004)) * smoothstep(.10, .5, l);
-  vec3 g = c * vec3(1.02, 1.03, .88) * uOver / max(o, .001); float day = max(1., o / .30), deep = smoothstep(0., .16, l);
-  // by day the dark parts stay dark, so the picture keeps its depth
-  return mix(c, g * mix(day * mix(.62, 1., deep), 1., lamp), uClouds * eve);
-}
-vec3 weather(vec3 c, vec2 uv, vec3 raw) {
-  vec2 sz = vec2(textureSize(tDepth, 0)), q = uv * sz - .5, f = fract(q); ivec2 i = ivec2(floor(q)), m = ivec2(sz) - 1;
-  // the depth is coarser than the picture: ask the points around, those with the same brightness count most
-  float l = dot(raw, vec3(.33)), sky = 0., dep = 0., n = 0., nd = 0., open = 0.;
-  for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) {
-    ivec2 t = clamp(i + ivec2(x, y), ivec2(0), m); float d = far_(texelFetch(tDepth, t, 0).rg); vec3 p = textureLod(tPic, (vec2(t) + .5) / sz, 0.).rgb;
-    vec2 g = vec2(x, y) - f; float w = exp(-dot(g, g) * .75) * (exp(-pow((dot(p, vec3(.33)) - l) * 13., 2.)) + .002), s = step(3300., d);
-    sky += w * s; open += s / 16.; n += w; dep += w * (1. - s) * log(d); nd += w * (1. - s);
-  }
-  // small gaps between leaves are sky too: bright and not green
-  sky = max(smoothstep(.25, .75, sky / n), smoothstep(.0, .3, open) * smoothstep(.30, .46, l) * smoothstep(1.06, .96, raw.g * 2. / (raw.r + raw.b + .001))); float d = nd > 0. ? exp(dep / nd) : 900.;
-  vec3 dir = normalize(vAt - uAt), at = uAt + dir * d;
-  // flat ground gets wet, or white
-  float flat_ = smoothstep(.5, .12, abs(at.y)) * smoothstep(-.015, -.05, dir.y), spots = fbm(at.xz * .55), fine = fbm(at.xz * 3.1);
-  float pool = smoothstep(1.35, 1.8, c.b / (c.r + .003));
-  vec3 land = c;
-  float wet = flat_ * uRain * (1. - pool); land *= 1. - .42 * wet;
-  land += uOver * wet * (.035 + .62 * pow(1. - abs(dir.y), 6.)) * smoothstep(.26, .62, spots) * (.75 + .5 * fine);
-  land = mix(land, uOver * (.62 + .3 * fine), flat_ * uSnow * (1. - pool) * smoothstep(.14, .42, spots * .7 + fine * .4) * .84);
-  float haze = 1. - exp(-d / mix(6500., 84., clamp(uMist * .9 + uRain * .12 + uSnow * .16, 0., 1.)));
-  vec3 mist = uOver * (.92 + .3 * uFlash);
-  land = mix(land * (1. + uFlash * 1.4), mist, haze);
-  vec3 over = mix(cover(dir, uTime), mist, clamp(uMist * 1.1, 0., 1.) * smoothstep(.7, .05, dir.y));
-  return mix(c, mix(land, over, sky), uClouds);
-}
-void main() { if (vCut > uKeep || (uFill > .5 && !garden()) || (uInlay > .5 && distance(vAt, uAt) > 500.)) discard; vec2 e = min(vUv, 1. - vUv); float al = uAlpha * mix(1., smoothstep(0., .06, e.x) * smoothstep(0., .08, e.y), uSoft); vec2 uv = vUv; if (uRound > .5) uv += alive(vUv); vec3 c = texture(tPic, uv).rgb; vec3 raw = c; c = c * c * c * 8. * uK; if (uRound > .5 && uClouds > .002) c = grey(c, uEve); if (uFill > .5 && lawn()) c = vec3(.046, .044, .0225); if (uMix > .001) { vec3 b = texture(tPicB, uv).rgb; raw = mix(raw, b, uMix); b = b * b * b * 8. * uKB; if (uRound > .5 && uClouds > .002) b = grey(b, uEveB); c = mix(c, b, uMix); } if (uRound > .5 && uClouds > .002) c = weather(c, uv, raw); outColor = vec4(c * uGain * gain_, al); }`;
+precision highp float; in vec2 vUv; in vec3 vAt; flat in float vOpen; uniform sampler2D tPic; uniform highp sampler2D tDepth; uniform vec3 uAt; uniform float uAlpha, uSoft, uAlone; out vec4 outColor;
+void main() {
+  if (uAlone > .5 && distance(vAt, uAt) > 500.) discard;
+  vec2 e = min(vUv, 1. - vUv); float al = uAlpha * mix(1., smoothstep(0., .04, e.x) * smoothstep(0., .04, e.y), uSoft);
+  // blue in the depth file: here the cloth goes from a near thing to a far one
+  vec4 c = texture(tPic, vUv, -.35); al *= 1. - vOpen * max(1. - c.a, step(.5, texelFetch(tDepth, ivec2(vUv * vec2(textureSize(tDepth, 0) - 1)), 0).b)); if (al < .02) discard; outColor = vec4(c.rgb * c.rgb * c.rgb * 8., al);
+}`;
 
-/** all pictures of one shape share their grid of points */
-const grids = new Map<string, THREE.PlaneGeometry>();
+/** pictures of one shape share their row of cells */
+const grids = new Map<string, THREE.InstancedBufferGeometry>();
 const grid = (x: number, y: number) => {
   const key = `${x}/${y}`;
   let g = grids.get(key);
-  if (!g) grids.set(key, (g = new THREE.PlaneGeometry(1, 1, x, y)));
+  if (g) return g;
+  const at = new Uint16Array((x - 1) * 6);
+  for (let i = 0; i < x - 1; i++) at.set([i, i + 1, i + x, i + 1, i + x + 1, i + x], i * 6);
+  g = new THREE.InstancedBufferGeometry();
+  g.setIndex(new THREE.BufferAttribute(at, 1));
+  g.instanceCount = y - 1;
+  grids.set(key, g);
   return g;
 };
 export const dropGrids = () => {
@@ -107,112 +117,51 @@ export const dropGrids = () => {
 /** night pictures are stored four times brighter, so that dark tones stay smooth */
 export const strength = (image: string) => (image.endsWith("night") ? 0.25 : 1);
 
-/** the pictures after sunset have no hard shadows, so under clouds they also serve for the day */
-const soft = (image: string) => (image.endsWith("evening") ? 1 : 0);
-
+export type Cloth = THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
 export class Picture {
-  /** a move of the whole picture, so that a long way between two places needs only a few steps in each of them */
-  readonly offset = new THREE.Vector3();
-  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  /** the same picture far away behind the first one, it fills the gaps while the camera moves */
-  readonly behind: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null;
-  /** a coarse cloth of the same picture under the garden: where trees leave gaps one sees green, not the bright lake far behind */
-  readonly ground: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null;
+  readonly mesh: Cloth;
   ready = false;
-  private key = "";
-  constructor(readonly shot: Shot, private readonly get: (url: string, data?: boolean) => Promise<THREE.Texture>, small: boolean, shared: Record<string, THREE.IUniform>) {
+  constructor(readonly shot: Shot, private readonly get: (url: string, data?: boolean) => Promise<THREE.Texture>, small: boolean) {
     const s = shot;
     const [cy, sy] = [Math.cos(s.yaw * RAD), Math.sin(s.yaw * RAD)];
-    const p = s.kind === "flat" ? s.pitch * RAD : 0;
+    const p = s.pitch * RAD;
     const f = new THREE.Vector3(cy * Math.cos(p), Math.sin(p), -sy * Math.cos(p));
     const r = new THREE.Vector3(sy, 0, cy);
     const u = new THREE.Vector3().crossVectors(r, f);
     const v = <T,>(value: T) => ({ value });
-    const [gx, gy] = s.kind === "flat" ? [960, Math.round(960 / s.aspect)] : [1024, 400];
-    const k = small ? 3 : 1;
-    const q = s.kind === "flat" ? new THREE.Vector4(18 / s.lens, 18 / s.lens / s.aspect, (s.lift * 36) / s.lens, 0) : new THREE.Vector4(s.half * RAD, s.low * RAD, s.high * RAD, 0);
+    const [gx, gy] = s.grid.map((n) => Math.round(n / (small && !s.tall ? 2 : 1)));
     this.mesh = new THREE.Mesh(
-      grid(Math.round(gx / k) - 1, Math.round(gy / k) - 1),
-      new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, toneMapped: false, uniforms: { ...Object.fromEntries(["uTime", "uClouds", "uMist", "uFlash", "uOver", "uRain", "uSnow", "uLampOn"].map((k) => [k, shared[k]])), uEve: v(0), uEveB: v(0), tDepth: v(null), tPic: v(null), tPicB: v(null), uMix: v(0), uK: v(1), uKB: v(1), uAt: v(new THREE.Vector3(s.at[0], s.at[2], -s.at[1])), uF: v(f), uR: v(r), uU: v(u), uP: v(q), uNear: v(s.kind === "flat" ? 3 : 1), uFar: v(4000), uRound: v(s.kind === "round" ? 1 : 0), uBase: v(0), uPx: v(new THREE.Vector2(k / gx, k / gy)), uGain: v(1), uKeep: v(1e9), uAlpha: v(1), uSoft: v(0), uDeep: v(1), uFill: v(0), uInlay: v(0) } }),
+      grid(gx, gy),
+      new THREE.ShaderMaterial({
+        glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, toneMapped: false, transparent: !s.back,
+        uniforms: { tDepth: v(null), tPic: v(null), uAt: v(new THREE.Vector3(s.at[0], s.at[2], -s.at[1])), uF: v(f), uR: v(r), uU: v(u), uWin: v(new THREE.Vector4(...s.win)), uGrid: v(new THREE.Vector2(gx, gy)), uNear: v(3), uFar: v(4000), uBase: v(0), uAlpha: v(1), uSoft: v(s.inlay ? 1 : 0), uTear: v(0), uAlone: v(s.alone ? 1 : 0) },
+      }),
     );
     this.mesh.frustumCulled = false;
-    if (s.image.startsWith("flight/home")) {
-      const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, toneMapped: false, uniforms: { ...this.mesh.material.uniforms, uFill: v(1) } });
-      this.ground = new THREE.Mesh(grid(200, 112), m);
-      this.ground.frustumCulled = false;
-      this.ground.renderOrder = 3;
-    }
-    if (s.kind === "round") {
-      const one = this.mesh.material;
-      // same pictures, own depth
-      const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, toneMapped: false, depthWrite: false, uniforms: { ...one.uniforms, uDeep: v(-1) } });
-      this.behind = new THREE.Mesh(grid(96, 40), m);
-      this.behind.frustumCulled = false;
-      this.behind.renderOrder = 4;
-    }
   }
-  /**
-   * The picture is stretched over its own depth. From its own camera it is perfect; the further away one looks from, the more the edges of things
-   * would pull threads. So parts that jump in depth are left out, and what lies behind shows through.
-   */
-  seenFrom(eye: THREE.Vector3, base: number, alpha: number, inlay: boolean) {
-    const m = this.mesh.material;
-    const [x, y, z] = this.shot.at;
-    const at = (m.uniforms.uAt.value as THREE.Vector3).set(x, z, -y).add(this.offset);
-    const d = Math.hypot(eye.x - at.x, eye.y + base - at.y, eye.z - at.z);
-    m.uniforms.uKeep.value = d < 0.25 ? 1e9 : 1.045 + 5 / d;
-    // standing still the picture is a plain globe, so nothing can bend
-    const t = Math.min(1, d / 1.2);
-    m.uniforms.uDeep.value = t * t * (3 - 2 * t);
-    m.uniforms.uAlpha.value = alpha;
-    // close pictures leave sky and lake to the big one. Their soft border goes away when the camera stands in their place
-    m.uniforms.uInlay.value = inlay ? 1 : 0;
-    m.uniforms.uSoft.value = inlay ? Math.min(1, d / 6) : 0;
-    m.uniforms.uBase.value = base;
-    if (m.transparent !== inlay) {
-      m.transparent = inlay;
-      m.needsUpdate = true;
-    }
+  /** which layer of the flight this is: 0 is the homepage picture, -1 the one behind it. A higher one always covers the lower ones, whatever their depth says */
+  layer(i: number) {
+    const range = i < 0 ? [0.9375, 1] : [0.875 - 0.125 * i, i ? 1 - 0.125 * i : 0.9375];
+    this.mesh.renderOrder = 20 + i;
+    this.mesh.onBeforeRender = (r) => r.getContext().depthRange(range[0], range[1]);
+    this.mesh.onAfterRender = (r) => r.getContext().depthRange(0, 1);
+  }
+  /** alpha = how strongly it is seen, base = height of the chosen floor above the ground, torn = there is a picture behind it that may show through */
+  strengthAt(base: number, alpha: number, torn: boolean) {
+    const u = this.mesh.material.uniforms;
+    u.uAlpha.value = alpha;
+    u.uBase.value = base;
+    u.uTear.value = torn && !this.shot.back ? 1 : 0;
   }
   async load() {
     const u = this.mesh.material.uniforms;
-    const [d, p] = await Promise.all([this.get(this.shot.depth, true), this.get(this.shot.image)]);
-    u.tDepth.value = d;
-    u.tPic.value = u.tPicB.value = p;
-    u.uK.value = u.uKB.value = strength(this.shot.image);
-    u.uEve.value = u.uEveB.value = soft(this.shot.image);
-    this.key = this.shot.image;
+    [u.tDepth.value, u.tPic.value] = await Promise.all([this.get(this.shot.depth, true), this.get(this.shot.image)]);
     this.ready = true;
   }
-  /** the same place in another light: soft change */
-  async light(image: string, tween: (from: (k: number) => void) => void) {
-    if (image === this.key) return;
-    this.key = image;
-    const t = await this.get(image);
-    if (this.key !== image) return;
-    const u = this.mesh.material.uniforms;
-    if (u.uMix.value > 0.5) {
-      u.tPic.value = u.tPicB.value;
-      u.uK.value = u.uKB.value;
-      u.uEve.value = u.uEveB.value;
-    }
-    u.tPicB.value = t;
-    u.uKB.value = strength(image);
-    u.uEveB.value = soft(image);
-    u.uMix.value = 0;
-    tween((k) => {
-      if (u.tPicB.value !== t) return;
-      u.uMix.value = k;
-      if (k < 1) return;
-      u.tPic.value = t;
-      u.uK.value = u.uKB.value;
-      u.uEve.value = u.uEveB.value;
-      u.uMix.value = 0;
-    });
+  show(on: boolean) {
+    this.mesh.visible = on;
   }
   dispose() {
-    this.behind?.material.dispose();
-    this.ground?.material.dispose();
     this.mesh.material.dispose();
   }
 }

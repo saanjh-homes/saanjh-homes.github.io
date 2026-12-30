@@ -114,6 +114,8 @@ export class TowerModel {
   private hand = { turn: 0, speed: 0, held: false };
   private size = { w: 1, h: 1, ratio: 1 };
   private slow = 0;
+  /** this computer was too slow for all points */
+  private lowered = false;
   /** degrees a second when nobody touches it */
   idle = 2.2;
   calm = false;
@@ -200,7 +202,9 @@ export class TowerModel {
   }
   resize(w: number, h: number) {
     if (!w || !h) return;
-    this.size = { ...this.size, w, h };
+    // as fine as the screen, but never more points than a graphics card can draw smoothly: a 4K or 8K screen gets the same picture, a little enlarged
+    const top = Math.min(window.devicePixelRatio || 1, this.small ? 1.5 : 2, Math.sqrt(5.5e6 / (w * h)));
+    this.size = { w, h, ratio: this.lowered ? Math.min(top, this.size.ratio) : top };
     this.gl.setPixelRatio(this.size.ratio);
     this.gl.setSize(w, h, false);
     this.finish.resize(Math.round(w * this.size.ratio), Math.round(h * this.size.ratio));
@@ -269,8 +273,10 @@ export class TowerModel {
     this.draw(n, time);
     // a slow graphics card gets fewer points, not fewer pictures
     this.slow = this.slow * 0.94 + dt * 0.06;
-    if (this.slow > 0.025 && this.size.ratio > 1 && !first) {
-      this.size.ratio = Math.max(1, this.size.ratio * 0.82);
+    const low = Math.min(1, Math.sqrt(1.4e6 / (this.size.w * this.size.h)));
+    if (this.slow > 0.025 && this.size.ratio > low * 1.01 && !first) {
+      this.size.ratio = Math.max(low, this.size.ratio * 0.82);
+      this.lowered = true;
       this.slow = 0.016;
       this.resize(this.size.w, this.size.h);
     }

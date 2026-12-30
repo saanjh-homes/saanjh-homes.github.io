@@ -1,4 +1,5 @@
 "use client";
+import { canDraw } from "@/lib/canDraw";
 import { useEffect, useRef, type RefObject } from "react";
 import { gsap, prefersReduced } from "@/lib/gsap";
 import { homeOf } from "@/data/floors";
@@ -28,16 +29,6 @@ type Options = {
 /** phones, tablets and computers with little memory get the lighter version of everything */
 export const isSmall = () => ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4 || window.matchMedia("(max-width: 820px), (pointer: coarse)").matches && window.innerWidth < 1100;
 
-const canDraw = () => {
-  try {
-    const gl = document.createElement("canvas").getContext("webgl2");
-    const ok = !!gl && gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) >= 16 && !!gl.getExtension("EXT_color_buffer_float");
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    return ok;
-  } catch {
-    return false;
-  }
-};
 
 /** Starts the 3D home on a canvas, keeps it running while it can be seen, and cleans everything up afterwards. */
 export function useWorld(o: Options) {
@@ -64,7 +55,7 @@ export function useWorld(o: Options) {
       if (!w || document.hidden || opt.current.seen?.() === false) return;
       opt.current.onFrame?.(w, dt);
       const moving = w.rig.update(dt);
-      if (w.world.frame(dt, moving) && moving) w.world.measure(gsap.ticker.deltaRatio(60) * 16.7);
+      if (w.world.frame(dt, moving) && w.world.moving) w.world.measure(dt * 1000);
     };
     let clock = 0;
     const looks = () => w?.world.setLooks(tourLooks(), tourSky());

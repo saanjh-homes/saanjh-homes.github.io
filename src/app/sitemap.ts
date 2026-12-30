@@ -1,8 +1,9 @@
 import type { MetadataRoute } from "next";
+import { EXPLORE, placeLink } from "@/data/explore";
 import { HOMES } from "@/data/homes";
 import { SITE } from "@/data/site";
 
-const PAGES = ["", "/homes", ...HOMES.map((h) => `/homes/${h.key}`), "/residence", "/cars", "/about", "/contact", "/terms", "/privacy"];
+const PAGES = ["", "/homes", ...HOMES.map((h) => `/homes/${h.key}`), "/residence", ...EXPLORE.map((p) => placeLink(p.key)), "/about", "/contact", "/terms", "/privacy"];
 
 export const dynamic = "force-static";
 

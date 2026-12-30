@@ -1,3 +1,4 @@
+import { glide, type Soft } from "@/lib/pace";
 import type { HomeWorld, Pose } from "./HomeWorld";
 import { ahead, route, type Point, type Track } from "./path";
 import { EYE } from "./rooms";
@@ -17,25 +18,6 @@ const soften = (x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** A value that has a speed, like a person: it starts softly, is never faster than allowed and slows down before it arrives. */
-export type Soft = { v: number; speed: number };
-export function glide(s: Soft, to: number, calm: number, max: number, push: number, dt: number) {
-  const w = 2 / calm;
-  const x = w * dt;
-  const d = hold(s.v - to, -max * calm, max * calm);
-  let speed = (s.speed - w * (s.speed + w * d) * dt) / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
-  // getting faster takes its time, slowing down is free
-  if (Math.abs(speed) > Math.abs(s.speed) || speed * s.speed < 0) speed = hold(speed, s.speed - push * dt, s.speed + push * dt);
-  const next = s.v + speed * dt;
-  if ((to - s.v) * (to - next) <= 0) {
-    s.v = to;
-    s.speed = 0;
-  } else {
-    s.v = next;
-    s.speed = speed;
-  }
-  return s.v;
-}
 /** metres in a second on the way to another room */
 const PACE = 1.7;
 /** the scroll can make the walk a little faster than its own time, not more */

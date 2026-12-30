@@ -1,6 +1,6 @@
 import type { HomeWorld, Pose } from "./HomeWorld";
-import { HOME_SHOT, floorBase, groupShot } from "./pictures";
-import { ABOVE } from "./rig";
+import { BACK_SHOT, HOME_SHOT, TOWER_SHOT, WAY, floorBase, groupShot, wayShot, wayTo } from "./pictures";
+import { ABOVE, aboveFor } from "./rig";
 
 const RAD = Math.PI / 180;
 const ss = (a: number, b: number, v: number) => {
@@ -21,14 +21,41 @@ const centred = (fov: number, aspect: number): [number, number, number, number] 
   return [-t * aspect, t * aspect, -t, t];
 };
 
-const beside = (g: number) => [g + 1, g - 1].filter((n) => n > 0 && n < 9);
-/** gets the pictures for the way to a floor */
+/** The pictures for the way to a floor: the whole view, the sharp tower, five on the way, and the terraces of these five floors */
+const NAMES = (g: number, tall: boolean) => ["home", "tower", ...WAY.map((_, i) => `w${g}-${i + 1}${tall ? "p" : ""}`), `g${g}${tall ? "p" : ""}`];
+/** and the view without the tower, behind all of them */
+const ALL = (g: number, tall: boolean) => ["back", ...NAMES(g, tall)];
+/** upright screens get their own pictures: the middle part, finer */
+export const isTall = (aspect: number) => aspect < 0.78;
+/** when the camera stands exactly where each of them was taken */
+const WHEN = [0, 0, ...WAY.map((w) => w[0]), 0.52];
 export function prepareFloor(w: HomeWorld, floor: number) {
   const g = groupNo(floor);
-  const load = Promise.all([w.picture("home", HOME_SHOT).load, w.picture(`g${g}`, groupShot(g)).load]);
-  // the floors just below and above come after that: they make the tower whole on the way
-  void load.then(() => beside(g).forEach((n) => void w.picture(`g${n}`, groupShot(n)).load));
-  return load;
+  const tall = isTall(w.aspect);
+  const shots = [BACK_SHOT, HOME_SHOT, TOWER_SHOT, ...WAY.map((_, i) => wayShot(g, i + 1, tall)), groupShot(g, tall)];
+  return Promise.all(ALL(g, tall).map((n, i) => w.picture(n, shots[i], i - 1).load));
+}
+/** the pictures of all other floors give their memory back: five of them have 4K, together they need as much as a whole home */
+export const onlyFloor = (w: HomeWorld, floor: number) => w.forget(ALL(groupNo(floor), isTall(w.aspect)));
+export const floorReady = (w: HomeWorld, floor: number) => ALL(groupNo(floor), isTall(w.aspect)).every((n) => w.has(n));
+
+/**
+ * The visitor rests on a floor: everything for its flight is loaded and drawn once where nobody sees it. The click then only has to fly.
+ * go = false as soon as something else is wanted.
+ */
+export async function rehearseFloor(w: HomeWorld, floor: number, cut: () => Cut, go: () => boolean) {
+  w.standOn(floor);
+  await Promise.all([prepareFloor(w, floor), w.settle()]);
+  if (!go()) return;
+  onlyFloor(w, floor);
+  const pose = { ...ABOVE };
+  for (const t of [0.05, 0.2, 0.3, 0.42, 0.6, 1]) {
+    await w.rehearse(() => {
+      if (!go()) return null;
+      floorFlight(w, floor, t, cut(), w.aspect, pose, aboveFor(w.aspect));
+      return pose;
+    });
+  }
 }
 
 /**
@@ -39,18 +66,15 @@ export function prepareFloor(w: HomeWorld, floor: number) {
 export function floorFlight(w: HomeWorld, floor: number, t: number, cut: Cut, aspect: number, out: Pose, above: Pose = ABOVE, pass = { dz: 0 }) {
   const base = floorBase(floor);
   const g = groupNo(floor);
-  const near = groupShot(g);
   w.standOn(floor);
-  const A = { x: -44, y: -146, z: 27 - base, yaw: 75.5, pitch: 9 };
-  const B = { x: near.at[0], y: near.at[1], z: near.at[2] - base + pass.dz, yaw: near.yaw, pitch: near.kind === "flat" ? near.pitch : 0 };
-  const a = ss(0, 0.56, t);
+  const way = wayTo(g, t);
   const b = ss(0.54, 1, t);
-  const go = (k: "x" | "y" | "z" | "yaw" | "pitch") => mix(mix(A[k], B[k], k === "z" ? ss(0, 0.5, t) : k === "yaw" || k === "pitch" ? ss(0.06, 0.56, t) : a), above[k], b);
-  out.x = go("x");
-  out.y = go("y");
-  out.z = go("z") + Math.sin(Math.PI * b) * 1.5;
-  out.yaw = go("yaw");
-  out.pitch = go("pitch");
+  const go = (from: number, k: "x" | "y" | "z" | "yaw" | "pitch") => mix(from, above[k], b);
+  out.x = go(way.at[0], "x");
+  out.y = go(way.at[1], "y");
+  out.z = go(way.at[2] - base + pass.dz * ss(0, 0.5, t), "z") + Math.sin(Math.PI * b) * 1.5;
+  out.yaw = go(way.yaw, "yaw");
+  out.pitch = go(way.pitch, "pitch");
   out.fov = above.fov;
   const f0 = frameOf(cut);
   // the picture of the five floors fills the screen exactly when the camera reaches its place
@@ -59,12 +83,23 @@ export function floorFlight(w: HomeWorld, floor: number, t: number, cut: Cut, as
   const e = ss(0.03, 0.55, t);
   out.frame = f0.map((v, i) => mix(mix(v, f1[i], e), f2[i], b)) as Pose["frame"];
   const real = ss(0.53, 0.68, t);
-  const ink = ss(0.2, 0.37, t);
-  if (real >= 1) w.show("home3d");
-  else w.show("home", real > 0 ? "home3d" : null, real, [...beside(g), g].map((n) => `g${n}`), ink);
-  // a breath of blur in the fastest part, not more
-  w.dash = Math.sin(Math.PI * Math.min(1, t / 0.56)) ** 2 * 0.42;
+  // From picture to closer picture. Each one comes in before the camera reaches its place: seen from a little further back it is sharp and shows no gaps.
+  // The one before stays underneath until the next one covers it
+  const names = NAMES(g, isTall(aspect));
+  // one that did not arrive is left out, and the next one comes in earlier
+  let last = 0;
+  const ink = WHEN.map((at, i) => {
+    if (!w.drawn(names[i])) return 0;
+    if (i < 2) return 1;
+    const v = ss(mix(last, at, 0.25), mix(last, at, 0.8), t);
+    last = at;
+    return v;
+  });
+  const full = ink.lastIndexOf(1);
+  const under = ink.findLastIndex((v, i) => v > 0 && i < full);
+  w.show(real, real >= 1 ? [] : [["back", 1], ...names.map((n, i): [string, number] => [n, i >= under || (i === 0 && full < 4) ? ink[i] : 0])]);
+  w.dash = 0;
   w.showAll(true);
-  // the ceiling comes off when the home is on screen
-  w.setCut(mix(3.45, 1.5, ss(0.76, 0.97, t)), t < 0.78);
+  // the floors above melt away together with the ceiling: one looks straight into the lit rooms, never on a dark roof. Then the walls go down
+  w.setCut(t < 0.5 ? 3.45 : mix(2.96, 1.5, ss(0.62, 0.95, t)), t < 0.5);
 }

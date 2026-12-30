@@ -15,7 +15,7 @@ import { Opening } from "@/components/world/Opening";
 import { SkyControl } from "@/components/world/SkyControl";
 import { useTick } from "@/components/world/useTick";
 import { Window } from "@/components/world/Window";
-import { perSecond } from "@/webgl/world/path";
+import { perSecond } from "@/lib/pace";
 import { ABOVE } from "@/webgl/world/rig";
 import { wayOf } from "@/webgl/world/ways";
 import { LakeRooms } from "./LakeRooms";
@@ -57,7 +57,7 @@ export function WalkHome() {
   const root = useRef<HTMLDivElement>(null);
   const [stop, setStop] = useState("great-room");
   const [end, setEnd] = useState(false);
-  const ready = journey.use((s) => s.ready);
+  const ready = journey.use((s) => s.ready && s.stands);
   const webgl = tour.use((s) => s.webgl);
   const floor = tour.use((s) => s.floor);
   const moving = tour.use((s) => s.moving);
@@ -65,16 +65,17 @@ export function WalkHome() {
   const lit = useRef("");
   const stayed = useRef(0);
 
+  // while the visitor was elsewhere the light may have been changed for a flight: it is set again when he comes back
+  useEffect(() => journey.subscribe(() => void (journey.get().scene !== "walk" && (lit.current = ""))), []);
+
   useTick("walk", (w, dt) => {
     const { world, rig } = w;
     const want = Math.min(1, p.current / share());
     if (rig.mode === "free" || rig.mode === "above") {
       rig.descend(1, walkNow().at(want, { ...ABOVE }), "walk");
       rig.walkTo(want, true);
-      world.show("home3d");
-      world.showAll(false);
-      world.setCut(99, true);
     }
+    world.inside();
     world.standOn(tour.get().floor);
     rig.walkTo(want);
     // the page waits for the visitor: first until he stands on the balcony, then until he has seen the view

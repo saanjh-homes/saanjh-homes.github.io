@@ -65,7 +65,7 @@ export function ContactDialog() {
       onClick={(e) => e.target === e.currentTarget && shut()}
       className="m-auto w-[min(1040px,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-[26px] bg-stone p-0 text-ink backdrop:bg-deep/75"
     >
-      <div className="grid max-h-[calc(100svh-1.5rem)] overflow-y-auto overscroll-contain md:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
+      <div className="grid max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain md:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
         <div className="relative h-[17svh] overflow-hidden bg-slate md:h-auto">
           <Image src={shot.image} alt="" fill sizes="(max-width: 768px) 100vw, 380px" className="dialog-shot object-cover" style={{ objectPosition: shot.focus }} />
         </div>

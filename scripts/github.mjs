@@ -23,9 +23,12 @@ if (process.argv[2] === "build") {
   const r = spawnSync(process.execPath, [next, "build"], { stdio: "inherit", env: { ...process.env, NEXT_PUBLIC_STATIC: "1", NEXT_PUBLIC_SITE_URL: SITE } });
   if (r.status) process.exit(r.status);
   writeFileSync("out/.nojekyll", ""); // without it GitHub leaves out folders that start with "_"
-  // next.config.ts sends /visit to /contact, but GitHub Pages knows no such rules: a small page does it there, with the chosen floor or car
-  mkdirSync("out/visit", { recursive: true });
-  writeFileSync("out/visit/index.html", `<!doctype html><html lang="en"><meta charset="utf-8"><title>Contact us | Saanjh</title><meta name="robots" content="noindex"><link rel="canonical" href="${SITE}/contact/"><script>location.replace("/contact/"+location.search)</script><meta http-equiv="refresh" content="1;url=/contact/"><p><a href="/contact/">Contact us</a></p></html>\n`);
+  // next.config.ts sends old addresses to new ones, but GitHub Pages knows no such rules: a small page does it there, with the chosen floor or car
+  const moved = [["visit", "/contact/", "Contact us"], ["cars", "/parking/", "Parking"]];
+  for (const [old, now, name] of moved) {
+    mkdirSync(`out/${old}`, { recursive: true });
+    writeFileSync(`out/${old}/index.html`, `<!doctype html><html lang="en"><meta charset="utf-8"><title>${name} | Saanjh</title><meta name="robots" content="noindex"><link rel="canonical" href="${SITE}${now}"><script>location.replace("${now}"+location.search)</script><meta http-equiv="refresh" content="1;url=${now}"><p><a href="${now}">${name}</a></p></html>\n`);
+  }
 } else {
   const to = path.resolve(root, "../saanjh-homes.github.io");
   const git = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", maxBuffer: 1e8 }).trim();
