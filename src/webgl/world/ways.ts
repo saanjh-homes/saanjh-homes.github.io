@@ -1,4 +1,5 @@
 import { homeOf, type HomeKey } from "@/data/floors";
+import { TOUR } from "@/lib/pace";
 import { Track } from "./path";
 import * as pool from "./walks";
 import * as timber from "./timber/walks";
@@ -16,7 +17,7 @@ type Ways = { full: Track; lake: Track };
 const made = new Map<HomeKey, Ways>();
 export function wayIn(home: HomeKey): Ways {
   let w = made.get(home);
-  if (!w) made.set(home, (w = { full: new Track(RAW[home].FULL_WALK), lake: new Track(RAW[home].LAKE_WALK) }));
+  if (!w) made.set(home, (w = { full: new Track(RAW[home].FULL_WALK, TOUR), lake: new Track(RAW[home].LAKE_WALK) }));
   return w;
 }
 export const wayOf = (floor: number) => wayIn(homeOf(floor));

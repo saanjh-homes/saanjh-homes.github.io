@@ -1,5 +1,7 @@
-/** How much faster than a real walk the visitor goes. This one number makes all walks faster or slower: the sixteen walks through the homes, the parking and the gym (2 since the feedback of 28 December) */
+/** How much faster than a real walk the visitor goes: the walk to the lake on the homepage, the parking and the gym (2 since the feedback of 28 December) */
 export const HURRY = 2;
+/** The full tour of a home on /residence goes a little slower: there the visitor looks at every room (feedback of 31 December) */
+export const TOUR = 1.5;
 /** the scroll in pixels for one second of walking */
 export const perSecond = () => (window.innerWidth < 760 ? 72 : 110);
 

@@ -24,8 +24,8 @@ export class Track {
   /** seconds for the whole way */
   readonly time: number;
   private readonly n: number;
-  constructor(private readonly walk: Walk) {
-    this.time = walk.time / HURRY;
+  constructor(private readonly walk: Walk, hurry = HURRY) {
+    this.time = walk.time / hurry;
     this.n = walk.steps.length / 5 - 1;
     this.stops = Object.entries(walk.stops).map(([id, at]) => ({ id, at }));
   }
