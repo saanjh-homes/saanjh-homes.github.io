@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ui } from "@/lib/director";
+import { file } from "@/lib/file";
 import { REDUCED } from "@/lib/gsap";
 
 const UPRIGHT = "(max-aspect-ratio: 4/5)";
@@ -21,7 +22,7 @@ export function Film({ wide, tall, near, on }: { wide: string; tall: string; /**
     const m = window.matchMedia(UPRIGHT);
     const choose = () => {
       setPlays(false);
-      setSrc(m.matches ? tall : wide);
+      setSrc(file(m.matches ? tall : wide));
     };
     choose();
     m.addEventListener("change", choose);

@@ -1,5 +1,5 @@
-/** One shooting star in every two minutes of a clear night, at a random moment (Jay, 31 December 2026). Used by the homepage picture and by the view from the homes. */
-const EVERY = 120;
+/** One shooting star in every ten seconds of a clear night, at a random moment (Jay, 31 December 2026). Used by the homepage picture and by the view from the homes. */
+const EVERY = 10;
 /** seconds from its first light to the end of its way. The long tail follows and needs the same speed to pass */
 const TRAVEL = 1.25;
 /** how long the tail is, as a part of the whole way */
@@ -18,12 +18,14 @@ export class Shooting {
   constructor() {
     all.add(this);
   }
-  /** never right at the end of one turn, or two stars could follow each other at once */
+  /** never at the end of its ten seconds: one star is gone, with its tail, before the next one comes */
   private pick() {
-    return 6 + Math.random() * (EVERY - 26);
+    return 0.5 + Math.random() * (EVERY - 3);
   }
   /** clear = 0 to 1, how well the stars can be seen. Answers true at the moment a new star begins: then it needs a place */
   tick(dt: number, clear: number) {
+    // the time runs only while the night is on the screen
+    if (clear >= 0.5) this.clock += dt;
     if (this.t >= 0) {
       this.t += dt;
       this.run = this.t / TRAVEL;
@@ -31,16 +33,14 @@ export class Shooting {
       else if (this.run > 1 + TAIL) this.t = this.run = -1;
       return false;
     }
-    // the time runs only while the night is on the screen
     if (clear < 0.5) return false;
-    this.clock += dt;
     if (this.at >= 0 && this.clock >= this.at) {
       this.at = -1;
       this.t = this.run = 0;
       return true;
     }
     if (this.clock >= EVERY) {
-      this.clock = 0;
+      this.clock %= EVERY;
       this.at = this.pick();
     }
     return false;

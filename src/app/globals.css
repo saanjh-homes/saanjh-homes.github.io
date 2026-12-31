@@ -175,6 +175,10 @@
 .opening :is(header, .page-arrows) { opacity: 0; }
 .opened :is(header, .page-arrows) { animation: bar-in 1s 0.15s ease backwards; }
 @keyframes bar-in { from { opacity: 0; } }
+/* the messages for visitors without a graphics card or without JavaScript (components/notice) */
+.notice { animation: bar-in 0.5s ease backwards; }
+#pictures:target ~ .notice-script { display: none; }
+html:has(#pictures:not(:target)) { overflow: hidden; }
 /* The loader between the tower and an opened floor: 460 ms to cover the page (COVER in FloorLoader.tsx), then the ground goes slowly while the lines of the chosen floor open */
 .floor-ground { animation: ground-in 0.42s ease both; }
 .floor-words { animation: ground-in 0.5s 0.15s ease backwards; transition: opacity 0.4s ease; }

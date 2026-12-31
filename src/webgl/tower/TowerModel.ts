@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { file } from "@/lib/file";
 import { Finish } from "./finish";
 import { FLOORS, floorY, SIDES, towerShape, type Green, type Mesh, type Shape } from "./shape";
 import * as S from "./shaders";
@@ -43,7 +44,7 @@ export type Pictures = Record<"rooms" | "sky" | "stone" | "pave" | "wood", THREE
 /** our own rooms behind the glass, the evening sky and the real stone and wood */
 export async function loadPictures(small: boolean): Promise<Pictures> {
   const get = async (url: string, srgb: boolean, wrap: boolean) => {
-    const t = await new THREE.TextureLoader().loadAsync(url);
+    const t = await new THREE.TextureLoader().loadAsync(file(url));
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = wrap ? 8 : 1;

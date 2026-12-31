@@ -18,6 +18,7 @@ import { afterFirstPicture } from "@/lib/firstPicture";
 import { ScrollTrigger, gsap, prefersReduced, useGSAP, measureFirst } from "@/lib/gsap";
 import { ownStops, takeArrows } from "@/lib/parts";
 import { useQuery } from "@/lib/query";
+import { file } from "@/lib/file";
 import { glide, perSecond } from "@/lib/pace";
 import { lockScroll as lock, placeScroll, waitAt } from "@/lib/scroll";
 import { homeLink, pickFloor, tour, type View } from "@/lib/tour";
@@ -460,7 +461,7 @@ export function Home3D() {
       {/* the loader: the tower draws itself, the chosen floor is lit, and through it you come in */}
       <Rising at="centre" floor={floor} progress={() => Math.max(tour.get().loading, came.current ? Math.min(0.3, (performance.now() - came.current) / 9000) : 0)} done={ready} onRisen={() => setRisen(true)} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <noscript><img src="/img/rooms/pool/plan-1440.avif" alt="The whole floor from above" className="absolute left-[4vw] top-[12svh] max-h-[76svh] w-[min(66vw,1100px)] object-contain max-md:left-0 max-md:w-full" /></noscript>
+      <noscript><img src={file("/img/rooms/pool/plan-1440.avif")} alt="The whole floor from above" className="absolute left-[4vw] top-[12svh] max-h-[76svh] w-[min(66vw,1100px)] object-contain max-md:left-0 max-md:w-full" /></noscript>
       <p role="status" className={`plain:hidden pointer-events-none absolute inset-x-0 bottom-[14%] text-center text-[15px] text-mist transition-opacity duration-500 ${risen && !moving ? "opacity-0" : "opacity-100"}`}>{risen && !moving ? "" : `Opening floor ${floor}`}</p>
 
       <div ref={tags} className={`pointer-events-none absolute inset-0 transition-opacity duration-1000 max-md:hidden [@media(max-height:480px)]:hidden ${risen ? "opacity-100" : "opacity-0"}`} inert={!risen}>

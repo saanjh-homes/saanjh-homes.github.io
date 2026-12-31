@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { file } from "@/lib/file";
 import { strips } from "./bring";
 import type { Chores } from "./chores";
 import type { Tiles } from "./tiles";
@@ -26,7 +27,7 @@ export async function tileSheet(renderer: THREE.WebGLRenderer, chores: Chores, p
   const set = (k: number, v: number | boolean) => (renderer.state as unknown as { pixelStorei(k: number, v: number | boolean): void }).pixelStorei(k, v);
   await Promise.all(
     list.map(async (tile, i) => {
-      const d = typeof tile === "number" ? new Uint8ClampedArray(size * size * 4).fill(tile) : await pics.get(tile.url, size, tile.rough);
+      const d = typeof tile === "number" ? new Uint8ClampedArray(size * size * 4).fill(tile) : await pics.get(file(tile.url), size, tile.rough);
       await strips(chores, size, size, (y, rows) => {
         bound();
         set(gl.UNPACK_FLIP_Y_WEBGL, false);

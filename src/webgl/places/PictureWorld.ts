@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { MADE, bitmap } from "@/webgl/world/bitmap";
+import { file } from "@/lib/file";
+import { bitmap } from "@/webgl/world/bitmap";
 import { along, type Key } from "./line";
 import type { Stage } from "./stage";
 import type { Spot } from "./way";
@@ -242,11 +243,11 @@ export class PictureWorld implements Stage {
       this.busy++;
       try {
         const load = async (url: string) => {
-          const r = await fetch(url, { signal: this.stop.signal });
+          const r = await fetch(file(url), { signal: this.stop.signal });
           if (!r.ok) throw new Error(`${url}: ${r.status}`);
           return r.blob();
         };
-        const both = await Promise.all([load(`${name}.avif`), load(`${name}-d.webp${MADE}`)]);
+        const both = await Promise.all([load(`${name}.avif`), load(`${name}-d.webp`)]);
         box.here[i] = true;
         return both;
       } catch (e) {

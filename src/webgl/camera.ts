@@ -1,3 +1,4 @@
+import { file } from "@/lib/file";
 /** The camera of the homepage picture, for labels and for pointing at floors. Same numbers as shaders/common.ts */
 const EYE = [-44, -146, 27] as const;
 const FOC = 13.859649 / 36;
@@ -35,7 +36,7 @@ export const floorEdge = (floor: number) => {
 /** Which floor lies under a point of the picture. Reads the floor numbers of the data map once, only the part around the tower. */
 export async function floorReader() {
   const img = new Image();
-  img.src = "/scene/maps_a.webp";
+  img.src = file("/scene/maps_a.webp");
   await img.decode();
   const [w, h] = [img.naturalWidth, img.naturalHeight];
   const [x0, x1] = [Math.floor(w * 0.38), Math.ceil(w * 0.66)];

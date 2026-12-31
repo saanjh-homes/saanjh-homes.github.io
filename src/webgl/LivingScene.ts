@@ -6,7 +6,7 @@ import { QUAD_VERT } from "./shaders/common";
 import { FOG_FRAG, MIX_FRAG, SCENE_FRAG, TRAIL_FRAG } from "./shaders/scene";
 import { RAIN_FRAG, RAIN_VERT, SNOW_FRAG, SNOW_VERT } from "./shaders/particles";
 import { Shooting } from "./shooting";
-import { MADE } from "./world/bitmap";
+import { file } from "@/lib/file";
 
 const DIR = "/scene/";
 /** looks that have the tower as a sharp picture of its own (website-tools/tower_hd.py scene) */
@@ -162,8 +162,8 @@ export class LivingScene {
     this.onLost?.();
   };
 
-  private async picture(file: string, color: boolean, mips = true) {
-    const t = await this.loader.loadAsync(DIR + file);
+  private async picture(name: string, color: boolean, mips = true) {
+    const t = await this.loader.loadAsync(file(DIR + name));
     t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.generateMipmaps = mips;
     t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
@@ -186,7 +186,7 @@ export class LivingScene {
   need(look: Look) {
     let p = this.pending.get(look);
     if (!p) {
-      p = this.picture(`${look}${this.small ? "-m" : ""}.webp${look === "night" ? MADE : ""}`, true).then((t) => {
+      p = this.picture(`${look}${this.small ? "-m" : ""}.webp`, true).then((t) => {
         this.pictures.set(look, t);
       });
       p.catch(() => this.pending.delete(look));

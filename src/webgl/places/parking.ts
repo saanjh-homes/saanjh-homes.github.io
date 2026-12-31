@@ -85,7 +85,7 @@ export function parkingWay(view: keyof typeof VIEWS = "wide") {
 export function parkingCourse(world: PlaceWorld) {
   // only the first view differs, all of them take the same time
   const [wide, tall, long] = [parkingWay(), parkingWay("tall"), parkingWay("long")];
-  return { wide, course: { time: wide.time, marks: wide.marks, at: (t: number, o: Spot) => (world.aspect < 1.1 ? tall : world.aspect > 1.95 ? long : wide).at(t, o) } };
+  return { wide, course: { time: wide.time, marks: wide.marks, at: (t: number, o: Spot) => (world.aspect < 1.1 ? tall : world.lying ? long : wide).at(t, o) } };
 }
 
 /** doors, platforms and light at this second of the way */

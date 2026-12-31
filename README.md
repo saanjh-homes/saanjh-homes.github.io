@@ -1,6 +1,6 @@
 # Saanjh
 
-**Forty homes above Lake Geneva, one on each floor.** A website where you see the tower in the weather and at the hour of your own city, choose a floor, fly to it and walk through the home in 3D.
+**Forty homes above Lake Geneva, one on each floor.** A website where you see the tower in the weather and at the hour of your own city, choose a floor, look down into the open home and walk through it in 3D.
 
 **[Open the live preview](https://saanjh-homes.github.io)**
 
@@ -10,15 +10,15 @@ This is a preview. Name, texts, sizes and people are drafts, all pictures are co
 
 ## What you can do on the site
 
-- **See the tower live.** Sun, rain, snow, fog, lightning and stars follow the real weather and the clock of your city. At night the moon is always full. You can also choose them yourself.
-- **Choose one of 40 floors.** Scroll, point at the tower or use the slider. The camera flies to the floor and the ceiling lifts off.
+- **See the tower live.** Sun, rain, snow, fog, lightning and stars follow the real weather and the clock of your city. At night the moon is always full, and a shooting star crosses the sky about every ten seconds. You can also choose the hour and the weather yourself.
+- **Choose one of 40 floors.** Scroll, point at the tower or use the slider. The tower draws itself with your floor in golden light, and through this floor you look down into the open home. "Step inside" starts the walk.
 - **Walk through the home.** Three ways: "Walk" follows the scroll, "Look around" follows the mouse or the finger, "From above" shows the whole floor.
-- **Compare eight interiors.** Every five floors have their own rooms, materials and light, from morning to night.
+- **Compare eight interiors.** Every five floors have their own rooms, materials and light, from morning to night. Each home shows its rooms one after the other over the whole screen.
 - **Visit the park and the places around the homes.** Arrival court, garden with the fountain, planted terraces and pool. Three walks of their own: up the step garden, through the gym, and through the three levels of the parking, where the five cars stand.
 - **Move with two arrows.** On every page they go one part up or down, in the 3D home from room to room.
 - **Ask a question.** One contact form for pricing, a visit or a message, on its own page and as a popup.
 
-It works on phone, tablet and computer. Without 3D graphics, or with "reduce motion", visitors get finished pictures and a calm page.
+It works on phone, tablet and computer. With "reduce motion" the page is calm. Visitors without a graphics card, or with JavaScript turned off, get a message that says how to turn it on, and can go on with finished pictures.
 
 ## The eight homes
 
@@ -41,7 +41,10 @@ It works on phone, tablet and computer. Without 3D graphics, or with "reduce mot
 - The gym is new: treadmills, cross trainers, bikes and rowing machines with screens, lockers, weights on steel shelves.
 - The step garden has three calculated pictures between each two, so the walk is smoother.
 - Parking and gym stay sharp while the mouse moves, and the parking stands on dark ground without the garden behind it.
-- At night one shooting star with a long tail crosses the sky, at a random moment in every two minutes.
+- At night a shooting star with a long tail crosses the sky about every ten seconds, at a random second.
+- Visitors without a graphics card, or with JavaScript turned off, get a clear message and can go on with pictures.
+- New pictures and 3D files reach every visitor at once, also when the browser has kept old ones.
+- The first picture of the parking and the step garden is the same view as the 3D that follows.
 - The full tour of a home goes a little slower, so that every room can be seen.
 
 **30 December 2026**
@@ -126,12 +129,12 @@ Only for the full version. Copy `.env.example` to `.env.local` and fill in what 
 
 | Address | What is there |
 |---|---|
-| `/` | Living view with your weather and hour, one day of light, night fog, the weather to try, choose a floor and fly to it, the eight kinds of terraces, the park in four pinned slides (parking, garden film, planted terraces, pool), cars, a slider with all eight homes, a short walk from the great room to the balcony |
+| `/` | Living view with your weather and hour, one day of light, night fog, the weather to try, choose a floor and look into it from above, the eight kinds of terraces, the park in four pinned slides (parking, garden film, planted terraces, pool), cars, a slider with all eight homes, a short walk from the great room to the balcony |
 | `/homes` | The eight homes: a 3D tower to ride down with the scroll, the same room in all eight interiors |
-| `/homes/sky` (and garden, timber, wave, pool, stone, horizon, crown) | One home: a walk through its rooms, afternoon and evening, plan, choose the floor, next home |
+| `/homes/sky` (and garden, timber, wave, pool, stone, horizon, crown) | One home: its rooms one after the other over the whole screen, afternoon and evening, plan, choose the floor, next home |
 | `/residence` | The home of the chosen floor in 3D: "Walk" (follows the scroll), "Look around" (mouse or finger), "From above". "Exit walk" and Escape leave the walk at any point, "Back to tower" goes home. No menu here. `/residence?floor=7&room=library` opens a floor and a room |
 | `/step-garden` | Up the stair through the flowers to the pergola and the sunset. A row of finished pictures with depth, mixed into one soft walk |
-| `/gym` | Through the gym, from the afternoon into the evening |
+| `/gym` | Through the gym: machines at the glass, lockers, weights, a place to stretch, from the afternoon into the evening |
 | `/parking` | Three levels under the garden with chargers, two car lifts and the five cars. `/parking?car=coupe` opens a car directly. The old address `/cars` leads here |
 | `/about` | The tower grows floor by floor with the scroll, eight kinds of light, the park, the three builders (`src/data/builders.ts`) |
 | `/contact` | The main form: a question, pricing or a visit. Every filled field lights more floors of the tower. `/contact?floor=7` keeps the chosen floor. The old address `/visit` leads here |
@@ -145,10 +148,12 @@ src/components       sections, rooms, menu, arrow buttons
 src/components/places  the pages of the three walks outside the homes
 src/components/homes, about, contact, legal   the parts of these pages
 src/components/tower the 3D tower of these pages
+src/components/notice  the messages for visitors without a graphics card or without JavaScript
 src/components/world the 3D layer behind the homepage, the control for time of day and weather
 src/components/ui    small parts: loader, way of the sun, row of choices, weather icons, text animation
 src/data             names, texts, floors, rooms, places outside, cars: change words here
 src/lib              sun times, weather, scroll, the scene director
+src/lib/file.ts      the mark in the address of every picture and 3D file
 src/lib/tour.ts      time of day and way of exploring in the 3D home
 src/lib/journey.ts   which section of the homepage uses the 3D layer now
 src/webgl/tower      the 3D tower drawn from code
@@ -169,7 +174,7 @@ Some notes below name files in `v3/website-tools`, `v3/renders` or `v3/3d-models
 - **Texts:** all words, names, floors and rooms are in `src/data`.
 - **Styles:** `src/app/globals.css`, or Tailwind classes in the components. `npm run dev` and `npm run build` turn them into `src/app/styles.css`, so do not edit that file by hand.
 - **Pictures:** pages use AVIF in four widths. Put the new PNG in `v3/renders/pictures`, then run `node pictures.mjs` in `v3/website-tools`.
-- Next.js keeps finished copies of pictures. If you replace a picture and still see the old one, give the new file a new name, or stop the site and delete the `.next` folder.
+- **A new file under an old name** reaches every visitor at once. Each address carries a mark made from the content (`?v=...`: `marks()` in `next.config.ts`, `file()` in `src/lib/file.ts`). So every address of a file in `public` that the code asks for goes through `file()`.
 
 ## How it works
 
@@ -182,6 +187,7 @@ The tower is not a flat photo. Every light and weather was rendered in Blender f
 - `src/webgl/looks.ts` turns an hour and a kind of weather into light.
 - `src/webgl/LivingScene.ts` draws it. It lowers its own sharpness when a device is slow, stops when it is off screen, and frees its memory when you leave the page.
 - Screens with more points than the picture (2K and larger) get the tower as a second picture, three times finer (`public/scene/tower-<look>.webp`). It loads last and fades in. `SHARP` in `LivingScene.ts` names the lights that have one.
+- **Shooting star:** `src/webgl/shooting.ts`, `EVERY` is the number of seconds.
 - Without 3D graphics the site shows the finished pictures. With "reduce motion" or "Calm view" nothing falls or flashes.
 
 If the Blender camera of the homepage changes, `shaders/common.ts`, `webgl/camera.ts` and the pictures in `public/scene` must change together (`v3/website-tools/bake_site.py`, `tower_hd.py`).
@@ -205,13 +211,15 @@ The homes are real 3D models, not a set of pictures. You can stand anywhere in t
 - **Opening a floor.** `openFloor` in `sections/OpenedFloor.tsx`. Dark ground comes over the page, `ui/Rising.tsx` draws the tower with the chosen floor in lamp light, and through this floor the visitor looks into the open home. `prepareFloor` in `world/fromAbove.ts` loads every room behind it and draws the view once, so nothing is left to do when the loader goes. A visitor who rests on a floor gets it prepared before the click (`WorldLayer.tsx`). One floor up or down with the same interior needs no loader. "Step inside" (`ui/StepInside.tsx`) stands still in the middle.
 - **Why nothing stops.** Work for the graphics card is cut into small pieces (`chores.ts`), wall and cloth pictures are unpacked beside the page (`tiles.worker.ts`). The canvas never changes its size in motion: only the number of points that are really calculated changes (`size.ts`), and when the camera stands still the picture is added up to the full sharpness of the screen. In parking and gym this sum is carried along while the camera moves (`carry` in `world/post.ts`), so the picture stays sharp.
 - **The park.** `Places.tsx` with the words in `data/places.ts`. The section stays on screen until all four slides were shown, one slide for each step of the scroll, then the page goes on. No 3D here: three pictures and one film, all made from the Blender model of the building in the same evening light. A strong scroll cannot skip a slide, a real jump (End key, browser back) can. The film (`ui/Film.tsx`) has no buttons and no sound. With less motion, calm view or data saving its first picture stays.
+- **Rooms of a home.** `homes/RoomSlider.tsx`: the scroll goes from room to room, the next one opens from the middle like sliding doors.
 - **Eight homes.** `HomeSlider.tsx` holds the screen (ScrollTrigger `homes`) until every home was shown. `EACH` = scroll for one home, `REST` = seconds each one stands still. Screens lower than 560 px get a usual slider.
 - **Arrow buttons.** `PageArrows.tsx` stands on every page, `lib/parts.ts` finds the next part: the top of each section, and inside a held section the places named in `data-stops`. In the 3D home the arrows go from room to room.
 - **Menu bar.** `Header.tsx` hides it while a part with `data-bare` is at the top of the screen (`bare` in `Window.tsx`). Over parts with `data-clear` (tower, park, walks) it has no ground, so it never covers the top of the building.
 - **The open page** is marked golden in the menu bar, in the panel "Explore" ("You are here"), in the menu of the phone and in the footer. `openAt()` in `lib/path.ts` decides it, the look stands in `globals.css` (`[aria-current]`). "Floors" is marked while "Choose a floor" is on the screen.
-- **First loader.** `components/scene/Loader.tsx` with `lib/opening.ts`: the tower draws itself on a full screen, then the words of the first section come.
+- **First loader.** `components/scene/Loader.tsx` with `lib/opening.ts`: the tower draws itself on a full screen, then the words of the first section come. If a script does not arrive, the page opens by itself after 12 seconds (`src/app/layout.tsx`).
 - **Last section.** `WalkHome.tsx`: only the great room and the balcony, also in its choice of places. The other rooms are on `/residence`.
-- **Weak devices.** Phones and computers with little memory get smaller pictures. If a device is slow, the picture gets a little smaller while the camera moves and sharp again when it stands. Without 3D graphics the site shows finished pictures of the rooms and places.
+- **Weak devices.** Phones and computers with little memory get smaller pictures. If a device is slow, the picture gets a little smaller while the camera moves and sharp again when it stands.
+- **No graphics card, no JavaScript.** `src/lib/canDraw.ts` asks the browser once what it can do. If the processor would have to draw, or there is no 3D at all, the 3D never starts and `components/notice/NoGraphics.tsx` says how to turn it on. "Continue with pictures" shows the finished pictures for the rest of the visit. Contact, terms and privacy come without the message. `NoScript.tsx` does the same when JavaScript is off. While you work on the site, `/?graphics=slow` and `/?graphics=none` show the messages.
 
 To change a text, a stop on the walk or the direction in which a place is shown, edit `src/data`, `path.ts` and the list of places in `walk.mjs`. To change walls or furniture, the home must be calculated again: see `v3/website-tools/world/README.md`.
 
@@ -222,6 +230,10 @@ To change a text, a stop on the walk or the direction in which a place is shown,
 Measured with Lighthouse on the finished build on 28 December 2026: phone 91 (3D home) to 100, computer 98 to 100, on every page. It works because text and a finished picture are there at once and everything heavy waits for the visitor (`src/lib/awake.ts`, `src/components/ui/Later.tsx`). The 3D itself is therefore not part of the number: it loads a moment later, 3 to 10 MB. SEO shows 63 to 69 until `NEXT_PUBLIC_SITE_URL` is set, with an address it is 100.
 
 Measure again: `npm run build`, `npx next start -p 3200`, then `npx lighthouse http://localhost:3200/`. Never measure `npm run dev`.
+
+## FPS meter
+
+Add `?fps` to an address, for example http://localhost:3000/?fps. It stays on for this tab until its cross is clicked or an address with `?fps=off` is opened. Visitors never see it. The finished build (`npm run build`, `npm start`) is quicker than `npm run dev`, so judge the speed there.
 
 ## Before launch
 
@@ -234,6 +246,3 @@ Measure again: `npm run build`, `npx next start -p 3200`, then `npx lighthouse h
 - [ ] The site was tested on real phones and in Safari.
 
 No prices are shown on the site. "Contact us for pricing" opens the form. Weather data comes from Open-Meteo and OpenWeather, the credit is in the footer.
-
-## FPS meter
-Add `?fps` to an address, for example http://localhost:3000/?fps. It stays on for this tab until its cross is clicked or an address with `?fps=off` is opened. Visitors never see it. The finished build (`npm run build`, `npm start`) is quicker than `npm run dev`, so judge the speed there.

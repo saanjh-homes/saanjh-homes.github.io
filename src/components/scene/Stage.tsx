@@ -2,7 +2,9 @@
 import { usePath } from "@/lib/path";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { whenAwake } from "@/lib/awake";
+import { canDrawTower } from "@/lib/canDraw";
 import { director, loadWeather, ui } from "@/lib/director";
+import { file } from "@/lib/file";
 import { gsap, prefersReduced } from "@/lib/gsap";
 import { journey } from "@/lib/journey";
 import { arriving } from "@/lib/opening";
@@ -14,17 +16,6 @@ import type { LivingScene } from "@/webgl/LivingScene";
 import type { Look } from "@/webgl/looks";
 
 const isPhone = () => window.matchMedia("(max-width: 820px), (pointer: coarse)").matches && window.innerWidth < 1100;
-
-const hasWebGL = () => {
-  try {
-    const gl = document.createElement("canvas").getContext("webgl2");
-    const ok = !!gl;
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    return ok;
-  } catch {
-    return false;
-  }
-};
 
 /** the part of the picture this screen shows, the same as in the living scene */
 const cutStyle = (el: HTMLElement | null) => {
@@ -59,7 +50,7 @@ function StillPictures({ onFirst }: { onFirst?: () => void }) {
     <div ref={box} className="absolute inset-0 overflow-hidden">
       {style && shown.map((l) => (
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={l} src={`/scene/${l}${size}.webp`} alt="" onLoad={onFirst} style={style} className={`absolute max-w-none transition-opacity duration-[1400ms] ${l === look ? "opacity-100" : "opacity-0"}`} />
+        <img key={l} src={file(`/scene/${l}${size}.webp`)} alt="" onLoad={onFirst} style={style} className={`absolute max-w-none transition-opacity duration-[1400ms] ${l === look ? "opacity-100" : "opacity-0"}`} />
       ))}
     </div>
   );
@@ -97,7 +88,7 @@ function Stage() {
     const el = canvas.current;
     const host = box.current;
     if (!host || !el || !webgl) return;
-    if (!hasWebGL()) return ui.set({ webgl: false });
+    if (!canDrawTower()) return ui.set({ webgl: false });
     let scene: LivingScene | null = null;
     let gone = false;
     let seen = true;
@@ -207,7 +198,7 @@ function Stage() {
         <>
           {quiet && <StillPictures onFirst={() => setPictured(true)} />}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <noscript><img src="/scene/sunset.webp" alt="" className="absolute inset-0 size-full object-cover" /></noscript>
+          <noscript><img src={file("/scene/sunset.webp")} alt="" className="absolute inset-0 size-full object-cover" /></noscript>
           <canvas ref={canvas} className={`absolute inset-0 size-full transition-opacity duration-[1400ms] ${ready ? "opacity-100" : "opacity-0"}`} />
         </>
       ) : (

@@ -5,6 +5,8 @@ import { Fps } from "@/components/layout/Fps";
 import { PageArrows } from "@/components/layout/PageArrows";
 import { Header } from "@/components/layout/Header";
 import { ContactDialog } from "@/components/contact/ContactDialog";
+import { NoGraphics } from "@/components/notice/NoGraphics";
+import { NoScript } from "@/components/notice/NoScript";
 import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { StageLayer } from "@/components/scene/Stage";
 import { SITE } from "@/data/site";
@@ -46,8 +48,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </SmoothScroll>
           <PageArrows />
           <ContactDialog />
+          <NoGraphics />
           <Fps />
         </CurtainProvider>
+        <NoScript />
       </body>
     </html>
   );

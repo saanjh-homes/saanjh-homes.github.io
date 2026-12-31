@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Streaks } from "./Streaks";
 import type { Car } from "@/data/cars";
+import { file } from "@/lib/file";
 import { bitmap } from "../world/bitmap";
 import { bring } from "../world/bring";
 import { Chores } from "../world/chores";
@@ -144,7 +145,7 @@ export class PlaceWorld {
   /** @param stand puts the visitor where there is a lot to draw: there this computer shows how fast it is */
   async start(onStep?: (part: number) => void, stand?: () => void) {
     const { id, parts } = this.spec;
-    this.info = (await fetch(`${ROOT}places/${id}/place.json`).then((r) => r.json())) as Info;
+    this.info = (await fetch(file(`${ROOT}places/${id}/place.json`)).then((r) => r.json())) as Info;
     if (this.disposed) return;
     this.shared.uTop.value = this.info.top;
     this.shared.uInv.value = this.info.tiles.map((t) => 1 / (this.info.size[t] ?? 1));
@@ -250,7 +251,7 @@ export class PlaceWorld {
       await bring(this.renderer, this.chores, t);
       return t;
     };
-    const [g, ...sheets] = await Promise.all([this.loader.loadAsync(`${dir}${part}.glb`), ...this.spec.lights.map((l) => sheet(l.name))]);
+    const [g, ...sheets] = await Promise.all([this.loader.loadAsync(file(`${dir}${part}.glb`)), ...this.spec.lights.map((l) => sheet(l.name))]);
     if (this.disposed) return;
     const u = this.uniforms(part);
     sheets.forEach((t, i) => (u[`tLight${"ABC"[i]}`].value = t));
@@ -297,7 +298,7 @@ export class PlaceWorld {
     const key = `${car}${far === "full" ? "" : `-${far}`}`;
     let p = this.shapes.get(key);
     if (!p) {
-      p = this.loader.loadAsync(`/models/${key}.glb`).then((g) => {
+      p = this.loader.loadAsync(file(`/models/${key}.glb`)).then((g) => {
         const out: Record<string, THREE.BufferGeometry> = {};
         g.scene.traverse((x) => {
           const m = x as THREE.Mesh;
@@ -376,7 +377,7 @@ export class PlaceWorld {
   /** a shadow under the cars that ride up and down: the light under all others is calculated */
   private shade() {
     for (const p of this.parked.filter((q) => q.on)) {
-      const t = new THREE.TextureLoader().load(`/models/${p.car}-shadow.webp`, () => this.touch(2));
+      const t = new THREE.TextureLoader().load(file(`/models/${p.car}-shadow.webp`), () => this.touch(2));
       this.textures.push(t);
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 3.6), this.make(S.SHADE_VERT, S.SHADE_FRAG, { tShade: v(t) }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }));
       mesh.rotation.x = -Math.PI / 2;
@@ -543,6 +544,10 @@ export class PlaceWorld {
   }
   get aspect() {
     return this.w / this.h;
+  }
+  /** a phone on its side. The same limits as in WalkFrame.tsx */
+  get lying() {
+    return this.aspect > 1.95 && this.h < 560;
   }
   private placeCamera() {
     const c = this.camera;

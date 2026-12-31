@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { whenAwake } from "@/lib/awake";
+import { canDrawTower } from "@/lib/canDraw";
 import { ui } from "@/lib/director";
+import { file } from "@/lib/file";
 import { gsap, prefersReduced } from "@/lib/gsap";
 import type { Pose, TowerModel } from "@/webgl/tower/TowerModel";
 import { isSmall } from "@/components/world/useWorld";
@@ -66,6 +68,8 @@ export function Tower({ pose, label, className = "", idle = 2.2, turn = false, o
     const io = new IntersectionObserver(([e]) => (seen = e.isIntersecting));
     const ro = new ResizeObserver(() => model.current?.resize(host.clientWidth, host.clientHeight));
     const start = async () => {
+      // drawn by the processor it would slow the whole page down: the finished picture stays
+      if (!canDrawTower()) throw new Error("no graphics card");
       const first = () => live.current.follow?.() ?? live.current.pose;
       const { TowerModel, buildShape, loadPictures } = await import("@/webgl/tower/TowerModel");
       const [shape, pictures] = await Promise.all([buildShape(isSmall()), loadPictures(isSmall())]);
@@ -134,8 +138,8 @@ export function Tower({ pose, label, className = "", idle = 2.2, turn = false, o
       {children && <div className={`absolute inset-0 ${failed ? "" : still ? "hidden" : "hidden plain:block"}`}>{children}</div>}
       {still && !failed && !over && (
         <picture>
-          <source media={still.wideFrom ?? "(min-width: 640px) and (min-aspect-ratio: 11/10)"} srcSet={`/img/model/${still.name}-wide.avif`} />
-          <img src={`/img/model/${still.name}-tall.avif`} alt="" fetchPriority="high" draggable={false} style={{ "--tall": still.tall ?? 0, "--wide": still.wide ?? 0 } as CSSProperties} className="pointer-events-none absolute left-[calc(50%+var(--tall)*50%)] top-0 h-full w-auto max-w-none -translate-x-1/2 [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)] wide:left-[calc(50%+var(--wide)*50%)]" />
+          <source media={still.wideFrom ?? "(min-width: 640px) and (min-aspect-ratio: 11/10)"} srcSet={file(`/img/model/${still.name}-wide.avif`)} />
+          <img src={file(`/img/model/${still.name}-tall.avif`)} alt="" fetchPriority="high" draggable={false} style={{ "--tall": still.tall ?? 0, "--wide": still.wide ?? 0 } as CSSProperties} className="pointer-events-none absolute left-[calc(50%+var(--tall)*50%)] top-0 h-full w-auto max-w-none -translate-x-1/2 [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)] wide:left-[calc(50%+var(--wide)*50%)]" />
         </picture>
       )}
       <canvas ref={canvas} aria-hidden="true" onTransitionEnd={() => setOver(true)} className={`absolute inset-0 size-full transition-opacity duration-[1400ms] ${ready ? "opacity-100" : "opacity-0"}`} />

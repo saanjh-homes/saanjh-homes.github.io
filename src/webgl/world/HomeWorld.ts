@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { MADE, bitmap } from "./bitmap";
+import { file } from "@/lib/file";
+import { bitmap } from "./bitmap";
 import { bring } from "./bring";
 import { Chores } from "./chores";
 import { Fitting } from "./fitting";
@@ -202,7 +203,7 @@ export class HomeWorld {
   }
   private async range() {
     const turn = this.turn;
-    const r = (await fetch(`${this.dir}light/ranges.json`).then((q) => q.json())) as Record<string, number>;
+    const r = (await fetch(file(`${this.dir}light/ranges.json`)).then((q) => q.json())) as Record<string, number>;
     if (!this.gone(turn)) this.ranges = r;
   }
 
@@ -211,7 +212,7 @@ export class HomeWorld {
     const turn = this.turn;
     const { dir, tiles: TILES, own } = HOMES[this.home];
     const layer = async (kind: "c" | "n", size: number, srgb: boolean) => {
-      const rough = kind === "c" ? await fetch(`${dir}tiles/rough.json`).then((r) => r.json() as Promise<number[]>) : [];
+      const rough = kind === "c" ? await fetch(file(`${dir}tiles/rough.json`)).then((r) => r.json() as Promise<number[]>) : [];
       const list = TILES.map((n, i) => ({ url: `${own.includes(n) ? dir : ROOT}tiles/${n}-${kind}.webp`, rough: kind === "c" ? rough[i] : null }));
       return tileSheet(this.renderer, this.chores, this.tilePics, list, size, srgb, this.o.small);
     };
@@ -377,7 +378,7 @@ export class HomeWorld {
           const key = `${side}-${VIEWS[i]}`;
           if (this.views.has(key)) return;
           this.views.set(key, this.black);
-          const b = await bitmap(`${ROOT}view/${key}${side === "lake" ? small : ""}.webp${MADE}`);
+          const b = await bitmap(`${ROOT}view/${key}${side === "lake" ? small : ""}.webp`);
           const t = new THREE.Texture(b);
           t.flipY = false;
           // the small copies are only for the soft ground below the end of the picture
@@ -394,7 +395,7 @@ export class HomeWorld {
   private async leaves() {
     const turn = this.turn;
     // the picture of the leaves is the same for all homes
-    const [g, places, pic] = await Promise.all([this.loader.loadAsync(`${this.dir}leaf/leaf.glb`), fetch(`${this.dir}leaf/places.json`).then((r) => r.json() as Promise<Record<string, number[][]>>), this.leafTex ? null : bitmap(`${ROOT}leaf/leaves${this.o.small ? "-m" : ""}.webp`)]);
+    const [g, places, pic] = await Promise.all([this.loader.loadAsync(file(`${this.dir}leaf/leaf.glb`)), fetch(file(`${this.dir}leaf/places.json`)).then((r) => r.json() as Promise<Record<string, number[][]>>), this.leafTex ? null : bitmap(`${ROOT}leaf/leaves${this.o.small ? "-m" : ""}.webp`)]);
     if (this.gone(turn)) return pic?.close();
     let t = this.leafTex;
     if (!t) {
@@ -530,7 +531,7 @@ export class HomeWorld {
     const old = this.loading.get(room);
     if (old) return old;
     const turn = this.turn;
-    const p = this.loader.loadAsync(`${this.dir}home/${room}.glb`).then(async (g) => {
+    const p = this.loader.loadAsync(file(`${this.dir}home/${room}.glb`)).then(async (g) => {
       if (this.gone(turn)) return;
       const group = new THREE.Group();
       const upper = new THREE.Group();
@@ -1046,8 +1047,8 @@ export class HomeWorld {
     this.reflections(moved);
     this.mirror();
     // standing still, the whole picture moves by less than one point, another way every time, and all of them are added together.
-    // Falling rain and snow and a shooting star would melt away in a long sum
-    const falls = star || this.sky.rain + this.sky.snow > 0.01;
+    // Falling rain and snow would melt away in a long sum. A shooting star does not: the view outside has a short one, and the room must not get coarse every ten seconds
+    const falls = this.sky.rain + this.sky.snow > 0.01;
     const move = this.post.shift(!moving && !this.veil && !falls && this.still > 0.12 && moved < 0.002);
     // the sum shows finer things than one picture: the patterns are read as fine as the screen can show them
     this.shared.uBias.value = move ? -Math.log2(this.renderer.domElement.width / this.post.main.width) - 0.25 : 0;

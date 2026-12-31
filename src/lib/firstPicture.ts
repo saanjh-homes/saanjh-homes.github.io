@@ -10,17 +10,22 @@ export function afterFirstPicture(call: () => void) {
     return () => undefined;
   }
   let id = 0;
+  // The browser tells when the first picture is really on the screen. With a graphics card that is a little later than the next frame:
+  // what is moved before counts as new, and the phone speed test fell from 100 to 87 (31 December 2026).
+  const seen = new PerformanceObserver(() => {
+    id = window.requestAnimationFrame(go);
+  });
   // a browser without a picture to show (hidden window) never answers: do not wait for ever
-  const go = () => {
-    stop();
-    call();
-  };
-  const timer = window.setTimeout(go, 250);
+  const timer = window.setTimeout(go, 400);
   const stop = () => {
+    seen.disconnect();
     window.cancelAnimationFrame(id);
     window.clearTimeout(timer);
   };
-  // the second frame begins when the first one has been drawn
-  id = window.requestAnimationFrame(() => (id = window.requestAnimationFrame(go)));
+  function go() {
+    stop();
+    call();
+  }
+  seen.observe({ type: "paint", buffered: true });
   return stop;
 }

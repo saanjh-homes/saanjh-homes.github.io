@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { PlaceKey, Stop } from "@/data/explore";
+import { file } from "@/lib/file";
 import { gsap } from "@/lib/gsap";
 import { InOnePiece } from "@/components/ui/InOnePiece";
 import { RevealText, Words } from "@/components/ui/Reveal";
@@ -25,6 +26,9 @@ type Props = {
   children?: ReactNode;
 };
 
+/** from this shape of the screen on the walk starts with its wide camera */
+const WIDE: Partial<Record<PlaceKey, string>> = { parking: "11/10", "step-garden": "4/5" };
+
 /** What every walk through a place has: the finished picture, the 3D picture over it, the words, and the line with the stops. */
 export function WalkFrame({ id, place, label, stops, walk, section, canvas, away = false, more, onGrab, over, children }: Props) {
   const { hand, ready, stop, begun, leap, progress, loaded } = walk;
@@ -37,8 +41,10 @@ export function WalkFrame({ id, place, label, stops, walk, section, canvas, away
       <InOnePiece id={id} />
       <section ref={section} id={id} data-clear aria-label={label} className="relative h-screen-s min-h-[20rem] overflow-hidden bg-slate text-stone">
         <picture>
-          <source media="(min-aspect-ratio: 1/1)" srcSet={`/img/model/${place}-wide.avif`} />
-          <img src={`/img/model/${place}-tall.avif`} alt={stops[0].alt} fetchPriority="high" draggable={false} className="absolute inset-0 size-full object-cover" />
+          {/* the same limits as in the walks, or picture and 3D do not match: `lying` in PlaceWorld.ts, parkingCourse(), choose() in PictureWorld.ts */}
+          {place === "parking" && <source media="(min-aspect-ratio: 39/20) and (max-height: 559px)" srcSet={file("/img/model/parking-long.avif")} />}
+          <source media={`(min-aspect-ratio: ${WIDE[place] ?? "1/1"})`} srcSet={file(`/img/model/${place}-wide.avif`)} />
+          <img src={file(`/img/model/${place}-tall.avif`)} alt={stops[0].alt} fetchPriority="high" draggable={false} className="absolute inset-0 size-full object-cover" />
         </picture>
         <canvas ref={canvas} aria-hidden="true" className={`absolute inset-0 size-full transition-opacity duration-1000 ${ready ? "opacity-100" : "opacity-0"}`} />
         <div

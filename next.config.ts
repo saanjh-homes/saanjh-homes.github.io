@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import type { NextConfig } from "next";
 
 /** Two ways to build the same project:
@@ -5,7 +8,31 @@ import type { NextConfig } from "next";
  *  npm run build:github   plain files in the folder "out", for GitHub Pages, which only serves files */
 const STATIC = process.env.NEXT_PUBLIC_STATIC === "1";
 
+/** folders with pictures, films and 3D files */
+const FILES = ["scene", "models", "img", "world", "video"];
+/** A short mark for every folder, made from the content of its files (at most three folders deep: "world/places/gym"). src/lib/file.ts puts it into the address, so a file that was made again is never taken from the memory of a browser */
+function marks() {
+  const all = new Map<string, ReturnType<typeof createHash>>();
+  const read = (dir: string[]) => {
+    for (const f of readdirSync(join(process.cwd(), "public", ...dir), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (f.name.startsWith(".")) continue;
+      if (f.isDirectory()) {
+        read([...dir, f.name]);
+        continue;
+      }
+      const key = dir.slice(0, 3).join("/");
+      if (!all.has(key)) all.set(key, createHash("sha1"));
+      all.get(key)!.update(f.name).update(readFileSync(join(process.cwd(), "public", ...dir, f.name)));
+    }
+  };
+  FILES.forEach((d) => read([d]));
+  return JSON.stringify(Object.fromEntries([...all].map(([k, h]) => [k, h.digest("hex").slice(0, 6)])));
+}
+// the helpers of a build read this file again: they get the marks from the first one
+process.env.SAANJH_MARKS ??= marks();
+
 const nextConfig: NextConfig = {
+  env: { FILE_MARKS: process.env.SAANJH_MARKS },
   reactStrictMode: true,
   poweredByHeader: false,
   // the round developer badge covered the button "Walk" on phone size. Errors are still shown
@@ -38,9 +65,9 @@ const nextConfig: NextConfig = {
               ],
             },
             {
-              // the names of these files stay the same when a picture is made again, so not longer than a week
-              source: "/:dir(scene|models|img|world|video)/:path*",
-              headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }],
+              // kept for a week. A file that was made again has another mark in its address (src/lib/file.ts). While we work on the site the browser asks every time
+              source: `/:dir(${FILES.join("|")})/:path*`,
+              headers: [{ key: "Cache-Control", value: process.env.NODE_ENV === "development" ? "no-cache" : "public, max-age=604800, stale-while-revalidate=2592000" }],
             },
           ];
         },
