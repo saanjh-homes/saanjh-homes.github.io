@@ -34,7 +34,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${forum.variable} ${hanken.variable} antialiased`} suppressHydrationWarning>
       <body>
-        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js');/^\\/?$/.test(location.pathname)&&location.hash.length<2&&document.documentElement.classList.add('opening')" }} />
+        {/* "opening" holds the loader of the homepage. If a script of the page does not arrive, nobody would take it away: then the page opens by itself after 12 seconds (lib/opening.ts) */}
+        <script dangerouslySetInnerHTML={{ __html: "(function(c){c.add('js');if(/^\\/?$/.test(location.pathname)&&location.hash.length<2){c.add('opening');setTimeout(function(){c.contains('opening')&&c.replace('opening','opened')},12000)}})(document.documentElement.classList)" }} />
         <a href="#main" className="cta fixed left-4 top-4 z-[100] -translate-y-24 focus:translate-y-0">Skip to the content</a>
         <CurtainProvider>
           <Header />

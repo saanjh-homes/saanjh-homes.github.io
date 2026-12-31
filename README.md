@@ -35,7 +35,7 @@ It works on phone, tablet and computer. Without 3D graphics, or with "reduce mot
 - At night the moon is always full, on the homepage, behind the homes and on the still pictures of the tower.
 - Gym and parking get everything ready before the walk begins, and the step garden loads its pictures one after the other, so the walks run without stops.
 - The small tower that followed the mouse is gone.
-- The homepage opens with a loader: the forty floors draw themselves, then the menu and the words come. It takes two to three seconds and never waits longer than about nine.
+- The homepage opens with a loader: the forty floors draw themselves, then the menu and the words come. It takes two to three seconds. If a picture or a script does not arrive, the page opens anyway, after 12 seconds at the latest.
 - A floor opens through its own line in the drawing of the tower, in place of the flight. "Step inside" stands in the middle of the building.
 - The rooms of each home stand one after the other over the whole screen and open like sliding doors.
 - The gym is new: treadmills, cross trainers, bikes and rowing machines with screens, lockers, weights on steel shelves.

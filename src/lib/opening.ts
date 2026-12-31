@@ -11,7 +11,8 @@ export const arriving = { part: () => 0, done: false };
 
 const root = () => document.documentElement.classList;
 export const beginOpening = () => {
-  const wanted = window.location.hash.length < 2;
+  // "opened" already: the scripts came so late that the page has opened by itself (layout.tsx). Then the loader does not come back over the words
+  const wanted = window.location.hash.length < 2 && !root().contains("opened");
   root().toggle("opening", wanted);
   root().remove("opened");
   opening.set({ on: wanted });
