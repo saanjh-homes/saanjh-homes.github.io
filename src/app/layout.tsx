@@ -34,7 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${forum.variable} ${hanken.variable} antialiased`} suppressHydrationWarning>
       <body>
-        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
+        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js');/^\\/?$/.test(location.pathname)&&location.hash.length<2&&document.documentElement.classList.add('opening')" }} />
         <a href="#main" className="cta fixed left-4 top-4 z-[100] -translate-y-24 focus:translate-y-0">Skip to the content</a>
         <CurtainProvider>
           <Header />

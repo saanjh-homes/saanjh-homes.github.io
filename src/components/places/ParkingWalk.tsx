@@ -15,12 +15,12 @@ import { WalkFrame } from "./WalkFrame";
 import { usePlaceWalk, type Built } from "./usePlaceWalk";
 
 const ID = "parking-walk";
-const way = timed(parkingWay);
+const way = timed(() => parkingWay());
 const build = async (canvas: HTMLCanvasElement, small: boolean, onLost: () => void): Promise<Built> => {
-  const [{ PlaceWorld }, { Guide }, p] = await Promise.all([import("@/webgl/places/PlaceWorld"), import("@/webgl/places/Guide"), import("@/webgl/places/parking")]);
-  const world = new PlaceWorld(p.PARKING, { canvas, small, onLost });
-  const course = p.parkingWay();
-  return { world, guide: new Guide(world, course, (w, t) => p.parkingMoves(w, course, t)) };
+  const [{ PlaceWorld }, { Guide }, p, { parkingTrim }] = await Promise.all([import("@/webgl/places/PlaceWorld"), import("@/webgl/places/Guide"), import("@/webgl/places/parking"), import("@/webgl/places/parkingTrim")]);
+  const world = new PlaceWorld({ ...p.PARKING, trim: parkingTrim }, { canvas, small, onLost });
+  const { wide, course } = p.parkingCourse(world);
+  return { world, guide: new Guide(world, course, (w, t) => p.parkingMoves(w, wide, t)) };
 };
 
 /** Through the three levels of the parking. On the last one the visitor can walk round five cars. */

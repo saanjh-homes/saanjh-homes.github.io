@@ -28,7 +28,7 @@ export function ContactDialog() {
     lockScroll(true, "contact");
     if (!prefersReduced()) {
       gsap.fromTo(el, { clipPath: "inset(100% 0% 0% 0% round 26px)", y: 46 }, { clipPath: "inset(0% 0% 0% 0% round 26px)", y: 0, duration: 0.85, ease: "power3.inOut", clearProps: "clipPath,transform" });
-      gsap.fromTo(el.querySelector(".dialog-shot"), { scale: 1.18 }, { scale: 1, duration: 1.5, ease: "power3.out" });
+      gsap.fromTo(el.querySelectorAll(".dialog-shot"), { scale: 1.18 }, { scale: 1, duration: 1.5, ease: "power3.out" });
       gsap.fromTo(el.querySelectorAll(".dialog-item"), { autoAlpha: 0, y: 22 }, { autoAlpha: 1, y: 0, duration: 0.7, stagger: 0.07, delay: 0.32, clearProps: "all" });
     }
     return () => {
@@ -51,7 +51,9 @@ export function ContactDialog() {
   };
   const car = CARS.find((c) => c.id === ask.car);
   const home = HOMES.find((h) => h.key === ask.home) ?? (ask.floor ? HOMES[groupOf(ask.floor)] : undefined);
-  const shot = car ? { image: car.image, focus: "50% 60%" } : home ? roomIn(home, home.show[0]) : { image: "/img/tower/sunset", focus: "50% 50%" };
+  const shot = car ? { image: `/img/places/parking-car-${car.id}`, focus: "58% 50%" } : home ? roomIn(home, home.show[0]) : { image: "/img/tower/sunset", focus: "50% 50%" };
+  // beside the form stands a tall cut of a wide picture: the file has to be as wide as the whole picture would be, not as wide as the cut. The tower has a tall picture of its own
+  const tall = car || home ? { ...shot, sizes: "1200px" } : { image: "/img/tower/sunset-tall", focus: "50% 0%", sizes: "480px" };
   return (
     <dialog
       ref={box}
@@ -67,7 +69,8 @@ export function ContactDialog() {
     >
       <div className="grid max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain md:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
         <div className="relative h-[17svh] overflow-hidden bg-slate md:h-auto">
-          <Image src={shot.image} alt="" fill sizes="(max-width: 768px) 100vw, 380px" className="dialog-shot object-cover" style={{ objectPosition: shot.focus }} />
+          <Image src={shot.image} alt="" fill sizes="100vw" className="dialog-shot object-cover md:hidden" style={{ objectPosition: shot.focus }} />
+          <Image src={tall.image} alt="" fill sizes={tall.sizes} className="dialog-shot object-cover max-md:hidden" style={{ objectPosition: tall.focus }} />
         </div>
         <div className="px-5 pb-6 pt-5 md:px-9 md:pb-8 md:pt-8">
           <div className="dialog-item mb-6 flex items-start justify-between gap-4">

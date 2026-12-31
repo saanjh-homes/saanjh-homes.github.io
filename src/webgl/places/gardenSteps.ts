@@ -1,5 +1,5 @@
 /** Where the camera of every picture of the step garden stood: x, y, z in plan metres, direction and pitch in degrees. Written by v3/website-tools/places/step.py, do not edit by hand. */
-import type { Key } from "./PictureWorld";
+import type { Key } from "./line";
 
 export const STEPS: readonly Key[] = [
   [25.038, -76.708, 1.650, 67.21, 5.979],

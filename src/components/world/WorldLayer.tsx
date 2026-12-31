@@ -2,10 +2,10 @@
 import { useEffect, useRef } from "react";
 import { groupNo } from "@/data/floors";
 import { hold, journey, ticks, waits } from "@/lib/journey";
-import { director, ui } from "@/lib/director";
+import { ui } from "@/lib/director";
 import { stillFor } from "@/lib/scroll";
 import { tour, tourLooks, tourSky } from "@/lib/tour";
-import { rehearseFloor } from "@/webgl/world/flight";
+import { prepareFloor } from "@/webgl/world/fromAbove";
 import { ABOVE } from "@/webgl/world/rig";
 import { wayOf } from "@/webgl/world/ways";
 import type { RoomKey } from "@/webgl/world/rooms";
@@ -18,8 +18,9 @@ const WALK: RoomKey[] = ["great", "gallery", "dining", "terrace"];
 export function WorldLayer() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const wanted = journey.use((s) => s.wanted);
-  // the flight starts from the homepage picture: it takes over when its own pictures are there
-  const shown = journey.use((s) => s.ready && (s.scene === "floor" ? s.flight > 0 : !!s.scene));
+  const shown = journey.use((s) => s.ready && (s.scene === "floor" ? s.open : !!s.scene));
+  // behind the loader it is there at once, or the tower would shine through when the loader goes
+  const covered = journey.use((s) => s.covered);
   const webgl = tour.use((s) => s.webgl);
   useWorld({
     canvas,
@@ -44,37 +45,23 @@ export function WorldLayer() {
     ownLight: () => journey.get().scene !== null,
   });
   /*
-   * Which home stands ready while nobody sees it. In "Choose a floor" it is the one the visitor rests on: the click then finds everything done.
-   * Everywhere else it is the chosen floor, because the walk at the end of the page goes through that one. It gets ready as soon as the visitor has left the floors,
-   * so that nothing is left to do when he comes near the walk. Who only scrolls past the floors does not rest on one: no other home is loaded for him.
-   * The very first flight gets ready before he arrives and is finished whatever he does: it has the parts that all flights need (FlightLoader.tsx shows how far it is).
-   * Who clicks earlier waits for the same work, and then flies without a stop.
+   * Which home stands ready while nobody sees it. In "Choose a floor" it is the one the visitor rests on: the click then finds everything done and the loader is short.
+   * On the way there it is the home that stands already. Everywhere else it is the chosen floor, because the walk at the end of the page goes through that one. It gets ready
+   * as soon as the visitor has left the floors, so that nothing is left to do when he comes near the walk. Who only scrolls past the floors does not rest on one: no other home is loaded for him.
    */
   useEffect(() => {
     let id = 0;
     let last = "";
-    let first = 0;
-    let rest = 0;
-    /** he rests on other floors before the first flight is ready: then this one becomes the first */
-    const settles = () => {
-      if (stillFor() < 380) return void (rest = window.setTimeout(settles, 120));
-      if (!journey.get().choosing || journey.get().once) return;
-      first = ui.get().floor;
-      think();
-    };
     const think = () => {
       const s = ui.get();
       const j = journey.get();
-      const { scene, ready, once } = j;
+      const { scene, ready } = j;
       const clicked = waits(j);
-      if (hold.world) hold.world.world.hurry = clicked || (j.choosing && !once);
-      const comes = !once && (j.near || j.choosing);
+      if (hold.world) hold.world.world.hurry = clicked;
+      const comes = j.near && !j.choosing && s.mode !== "floors";
       const here = clicked || comes || (s.mode === "floors" && j.choosing);
-      if (comes && ready) first ||= hold.world?.world.floor ?? s.floor;
-      window.clearTimeout(rest);
-      if (comes && first && j.choosing && groupNo(first) !== groupNo(s.floor)) rest = window.setTimeout(settles, 380);
-      const floor = clicked ? j.floor : comes && first ? first : here ? s.floor : tour.get().floor;
-      const key = (scene && !clicked) || !ready ? "" : `${here} ${floor}`;
+      const floor = clicked ? j.floor : comes ? hold.world?.world.floor ?? s.floor : here ? s.floor : tour.get().floor;
+      const key = (scene && !clicked) || !ready ? "" : `${clicked} ${here} ${floor}`;
       if (key === last) return;
       last = key;
       window.clearTimeout(id);
@@ -84,11 +71,11 @@ export function WorldLayer() {
       const start = () => {
         const w = hold.world?.world;
         if (!w) return;
-        // another interior moves in: the flight that was ready before is not any more
+        // another interior moves in: what was ready before is not any more
         if (journey.get().fit !== group) journey.set({ fit: 0, part: 0 });
         if (!here) {
           w.standOn(floor);
-          // a flight may have left its evening behind
+          // an opened floor may have left its evening behind
           w.setLooks(tourLooks(), tourSky());
           // the first look of the walk is drawn once where nobody sees it, in a moment without scrolling
           const look = () => {
@@ -98,26 +85,23 @@ export function WorldLayer() {
           };
           return void Promise.all(WALK.map((k) => w.load(k))).then(look).catch(() => undefined);
         }
-        if (!clicked && !comes && stillFor() < 380) return void (id = window.setTimeout(start, 120));
-        const light = tourLooks("evening");
-        w.setLooks(light);
-        const cut = () => director.scene?.cutout() ?? { x: 0, y: 0, w: 1, h: 1 };
+        if (!clicked && stillFor() < 380) return void (id = window.setTimeout(start, 120));
+        w.setLooks(tourLooks("evening"));
         const tell = (part: number) => part > journey.get().part && journey.set({ part });
-        // a file that does not arrive must not hold up the visitor for ever: the flight leaves its picture out
-        void rehearseFloor(w, floor, cut, go, tell).catch(go).then((all) => all && journey.set({ fit: group, part: 1, once: true }));
+        // a file that does not arrive must not hold up the visitor for ever: the floor opens without it
+        void prepareFloor(w, floor, go, tell).catch(go).then((all) => all && journey.set({ fit: group, part: 1 }));
       };
-      id = window.setTimeout(start, clicked || comes ? 0 : here ? 380 : 900);
+      id = window.setTimeout(start, clicked ? 0 : here ? 380 : 900);
     };
     const off = [ui.subscribe(think), tour.subscribe(think), journey.subscribe(think)];
     think();
     const warm = window.setInterval(() => {
-      const { scene, ready, choosing } = journey.get();
-      if (ready && !scene && !document.hidden) hold.world?.world.stayWarm(choosing);
+      const { scene, ready } = journey.get();
+      if (ready && !scene && !document.hidden) hold.world?.world.stayWarm();
     }, 2000);
     return () => {
       window.clearInterval(warm);
       window.clearTimeout(id);
-      window.clearTimeout(rest);
       last = "gone";
       off.forEach((f) => f());
     };
@@ -125,9 +109,9 @@ export function WorldLayer() {
   useEffect(
     () => () => {
       hold.world = null;
-      journey.set({ wanted: false, scene: null, floor: 0, flight: 0, ready: false, stands: false, choosing: false, near: false, fit: 0, part: 0, once: false });
+      journey.set({ wanted: false, scene: null, floor: 0, next: 0, loads: 0, open: false, shown: false, covered: false, ready: false, stands: false, choosing: false, near: false, fit: 0, part: 0 });
     },
     [],
   );
-  return <canvas ref={canvas} className={`absolute inset-0 size-full transition-opacity duration-700 ${shown ? "opacity-100" : "opacity-0"}`} />;
+  return <canvas ref={canvas} className={`absolute inset-0 size-full transition-opacity ${covered ? "duration-0" : "duration-700"} ${shown ? "opacity-100" : "opacity-0"}`} />;
 }

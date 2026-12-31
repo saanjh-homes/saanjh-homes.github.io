@@ -6,24 +6,23 @@ import { Fitting } from "./fitting";
 import { models } from "./models";
 import type { Weights } from "@/webgl/looks";
 import { glideLight, worldLight, type WorldLight } from "./light";
-import { Picture, type Place, behindMaterial, dropGrids, floorBase, type Sheet, type Shot, strength } from "./pictures";
 import { Post } from "./post";
 import { Size } from "./size";
 import { tileSheet } from "./tileSheet";
 import { Tiles } from "./tiles";
 import { coreCap, floorsBelow } from "./below";
+import { Shooting } from "../shooting";
 import { falling } from "./falling";
 import { hasPools, homeOf, type HomeKey } from "@/data/floors";
 import { HOMES } from "./homes";
 import { lifeOutside } from "./life";
 import { BOXES, HEIGHT, PROBES, roomAt, seenFrom, type RoomKey } from "./rooms";
 import { RIDGE } from "./ridge";
+import { floorBase, strength } from "./numbers";
 import * as S from "./shaders";
 
-/** x, y in plan metres, z above the floor. `frame` = a cut-out that is not centred, for the camera of the homepage picture */
-export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number; fov: number; frame?: [number, number, number, number] | null };
-/** what is on screen: the 3D home, or a finished picture with depth */
-export type Layer = "home3d" | (string & {});
+/** x, y in plan metres, z above the floor */
+export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number; fov: number };
 type Atlas = "shell" | "panel" | "terrace" | "inside";
 const SUNS = ["sunM", "sunA", "sunE"] as const;
 /** rooms without a window of their own: their lamps are on in the daytime too, but softer than at night */
@@ -45,6 +44,15 @@ function ridgeLine() {
   t.minFilter = t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   return t;
+}
+/** how high the mountains stand in one direction, both in degrees. 0 = straight over the lake */
+function ridgeAt(direction: number) {
+  const az = (((direction + 180) % 360) + 360) % 360 - 180;
+  const lake = Math.abs(az) < 90;
+  const line = lake ? RIDGE.lake : RIDGE.town;
+  const x = (lake ? az : az > 0 ? az - 180 : az + 180) / 180 + 0.5;
+  const at = Math.min(line.length / 2 - 1, Math.floor((x * line.length) / 2));
+  return (parseInt(line.slice(at * 2, at * 2 + 2), 16) / 255) * RIDGE.high;
 }
 
 /**
@@ -91,15 +99,8 @@ export class HomeWorld {
   private readonly glass: THREE.Mesh[] = [];
   private readonly plants = new THREE.Group();
   private leafTex: THREE.Texture | null = null;
-  private readonly pictures = new Map<string, { pic: Picture; load: Promise<void> }>();
-  /** all pictures of a flight lie in here, the layers are chosen for every picture of the page */
-  private readonly trip = new THREE.Scene();
-  private readonly pictureTex = new Map<string, Promise<THREE.Texture>>();
-  private layers: { real: number; pictures: Sheet[] } = { real: 1, pictures: [] };
   /** 1 = the visitor steps out into the open air: the eyes get used to the brighter light */
   air = 0;
-  /** speed blur towards the middle of the picture, 0 to 1 */
-  dash = 0;
   private tower: THREE.Mesh | null = null;
   private core: THREE.Mesh | null = null;
   private readonly life: THREE.Group;
@@ -156,6 +157,7 @@ export class HomeWorld {
     this.now = worldLight(o.looks, this.sky.clouds);
     this.target = worldLight(o.looks, this.sky.clouds);
     this.post = new Post(r, !o.small);
+    this.post.last.uniforms.uBloom.value = 0.3;
     this.mirrorRT = o.small ? null : new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     this.fitting = new Fitting(r, this.chores, this.camera, this.post.main.samples, !o.small);
     this.black.needsUpdate = true;
@@ -165,10 +167,6 @@ export class HomeWorld {
     this.life = lifeOutside(this.shared, o.small);
     this.drops = falling(this.shared, o.small);
     this.scene.add(this.life, this.drops.group);
-    const back = new THREE.Mesh(this.view.geometry, this.view.material);
-    back.frustumCulled = false;
-    back.renderOrder = 5;
-    this.trip.add(back);
   }
 
   // ------------------------------------------------------------------ loading
@@ -359,7 +357,7 @@ export class HomeWorld {
 
   private makeView() {
     const v = <T,>(value: T) => ({ value });
-    const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: S.VIEW_VERT, fragmentShader: `out vec4 outColor;\n${S.VIEW_FRAG.replaceAll("gl_FragColor", "outColor")}`, side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: { tLakeA: v(this.black), tLakeB: v(this.black), tTownA: v(this.black), tTownB: v(this.black), uMix: v(0), uGainA: v(1), uGainB: v(1), uShimmer: v(1), uStars: v(0), uLat: v(new THREE.Vector2(-52 * RAD, 36 * RAD)), uSunCol: v(new THREE.Vector3()), tRidge: v(ridgeLine()), uTime: this.shared.uTime, uDir: this.shared.uDir, uClouds: this.shared.uClouds, uMist: this.shared.uMist, uFlash: this.shared.uFlash, uOver: this.shared.uOver } });
+    const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: S.VIEW_VERT, fragmentShader: `out vec4 outColor;\n${S.VIEW_FRAG.replaceAll("gl_FragColor", "outColor")}`, side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: { tLakeA: v(this.black), tLakeB: v(this.black), tTownA: v(this.black), tTownB: v(this.black), uMix: v(0), uGainA: v(1), uGainB: v(1), uShimmer: v(1), uStars: v(0), uStarRun: v(new THREE.Vector2(-1, 0)), uStarA: v(new THREE.Vector3(0, 0, -1)), uStarB: v(new THREE.Vector3(1, 0, 0)), uLat: v(new THREE.Vector2(-52 * RAD, 36 * RAD)), uSunCol: v(new THREE.Vector3()), tRidge: v(ridgeLine()), uTime: this.shared.uTime, uDir: this.shared.uDir, uClouds: this.shared.uClouds, uMist: this.shared.uMist, uFlash: this.shared.uFlash, uOver: this.shared.uOver } });
     this.view = new THREE.Mesh(new THREE.SphereGeometry(500, 64, 32), m);
     this.view.frustumCulled = false;
     this.view.renderOrder = 5;
@@ -588,98 +586,9 @@ export class HomeWorld {
   private tryOn(list: THREE.Object3D[], turn = -1) {
     return this.fitting.tryOn(list, () => this.disposed || (turn >= 0 && turn !== this.turn));
   }
-  private texture(url: string, data = false) {
-    let t = this.pictureTex.get(url);
-    if (!t) {
-      t = bitmap(`${ROOT}${url}${this.o.small && !/-p(-d)?$/.test(url) ? "-m" : ""}.webp${url.startsWith("flight/") ? MADE : ""}`).then(async (b) => {
-        const x = new THREE.Texture(b);
-        x.flipY = false;
-        x.generateMipmaps = !data;
-        x.minFilter = data ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter;
-        x.magFilter = data ? THREE.NearestFilter : THREE.LinearFilter;
-        if (!data) x.anisotropy = 4;
-        await bring(this.renderer, this.chores, x);
-        return x;
-      });
-      this.pictureTex.set(url, t);
-    }
-    return t;
-  }
-  private behindMesh?: THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial>;
-  private readonly behinds = new Map<THREE.Texture, THREE.WebGLRenderTarget>();
-  /** the depth of the lower piece of a flight picture, drawn once by the graphics card (BEHIND in pictures.ts) */
-  private async behind(depth: THREE.Texture, { uAt, uF, uR, uU, uWin }: Place) {
-    const make = () => {
-      const m = new THREE.Mesh(new THREE.BufferGeometry(), behindMaterial({ tDepth: { value: null }, uAt: { value: null }, uF: { value: null }, uR: { value: null }, uU: { value: null }, uWin: { value: null } }));
-      m.geometry.setDrawRange(0, 3);
-      m.frustumCulled = false;
-      return m;
-    };
-    const mesh = (this.behindMesh ??= make());
-    const { width, height } = depth.image as { width: number; height: number };
-    const to = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    this.behinds.set(depth, to);
-    await this.fitting.programs(mesh);
-    await this.chores.add(() => {
-      if (this.disposed) return;
-      for (const [name, value] of Object.entries({ tDepth: depth, uAt: uAt.value, uF: uF.value, uR: uR.value, uU: uU.value, uWin: uWin.value })) mesh.material.uniforms[name].value = value;
-      this.renderer.setRenderTarget(to);
-      this.renderer.render(mesh, this.camera);
-    }, 1);
-    return to.texture;
-  }
-  /** gets a picture with depth ready for a flight */
-  picture(name: string, shot: Shot) {
-    let p = this.pictures.get(name);
-    if (!p) {
-      const pic = new Picture(shot, (u, d) => this.texture(u, d), (d, at) => this.behind(d, at), this.o.small);
-      pic.set(undefined);
-      p = { pic, load: pic.load().then(async () => {
-        if (this.disposed) return;
-        await this.tryOn([...pic.body.children]);
-        this.trip.add(pic.body);
-        this.touch(2);
-      }) };
-      p.load = p.load.catch(() => void this.missing.add(name));
-      this.missing.delete(name);
-      this.pictures.set(name, p);
-    }
-    return p;
-  }
-  /** is this picture there? One that did not arrive counts too: the flight goes on without it */
-  has(name: string) {
-    const p = this.pictures.get(name);
-    return !!p && (!!p.pic.body.parent || this.missing.has(name));
-  }
-  /** can it be drawn? */
-  drawn(name: string) {
-    return !!this.pictures.get(name)?.pic.body.parent;
-  }
-  private readonly missing = new Set<string>();
   /** the picture on the screen of the cinema, the same in all homes */
   private film: Promise<THREE.Texture> | null = null;
-  /** pictures of other floors give their memory back */
-  forget(keep: string[]) {
-    for (const [name, { pic, load }] of [...this.pictures]) {
-      if (keep.includes(name)) continue;
-      this.pictures.delete(name);
-      pic.set(undefined);
-      void load.catch(() => undefined).then(() => {
-        this.trip.remove(pic.body);
-        pic.dispose();
-        for (const url of [pic.shot.image, pic.shot.depth]) {
-          void this.pictureTex.get(url)?.then((t) => {
-            (t.image as ImageBitmap).close?.();
-            t.dispose();
-            this.behinds.get(t)?.dispose();
-            this.behinds.delete(t);
-          }).catch(() => undefined);
-          this.pictureTex.delete(url);
-        }
-      });
-    }
-  }
-  /** draws one picture of the flight although nobody sees it: what the graphics card needs for it is ready afterwards. pose() answers null when it is not wanted any more */
+  /** draws one picture although nobody sees it: what the graphics card needs for this view is ready afterwards. pose() answers null when it is not wanted any more */
   rehearse(pose: () => Pose | null) {
     return this.chores.add(() => {
       const p = pose();
@@ -698,9 +607,9 @@ export class HomeWorld {
   }
   /**
    * The graphics card puts away what it has not used for some seconds. When the home is seen again everything comes back at once, and the page stands still for an eighth of a second.
-   * So while nobody sees it, it is drawn into a few points from time to time. flight = the pictures of the flight too
+   * So while nobody sees it, it is drawn into a few points from time to time
    */
-  stayWarm(flight: boolean) {
+  stayWarm() {
     if (!this.started || !this.chores.empty) return;
     void this.chores.add(() => {
       const r = this.renderer;
@@ -711,16 +620,14 @@ export class HomeWorld {
         n.frustumCulled = false;
       };
       this.rooms.forEach((g) => g.traverse(see));
-      if (flight) this.pictures.forEach(({ pic }) => pic.body.parent && pic.body.traverse(see));
       r.setRenderTarget(this.fitting.rooms[1]);
       r.render(this.scene, this.camera);
-      if (flight) r.render(this.trip, this.camera);
       this.touchSheets().forEach((job) => job());
       was.forEach(([v, c], n) => ((n.visible = v), (n.frustumCulled = c)));
     }, 3);
   }
   private ready: Promise<void> | null = null;
-  /** every room stands, and all that is seen of an open floor has been drawn once: now a flight can end here without a stop */
+  /** every room stands, and all that is seen of an open floor has been drawn once: now it can be shown without a stop */
   settled = false;
   settle() {
     return (this.ready ??= (async () => {
@@ -757,13 +664,6 @@ export class HomeWorld {
   private readonly lost = new Set<RoomKey>();
   /** called when a room came or all of them left */
   onRooms?: () => void;
-  /** real = how much of the 3D home is on screen, 0 to 1. Behind it finished pictures with depth, each with its strength and its place in the pile */
-  show(real: number, pictures: Sheet[] = []) {
-    this.layers = { real, pictures };
-    this.touch();
-  }
-
-  // ------------------------------------------------------------------ rings on the floor: here you can go
   private rings: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
   spots(list: { x: number; y: number }[], hot: number, on: number) {
     const v = <T,>(value: T) => ({ value });
@@ -807,7 +707,7 @@ export class HomeWorld {
     void this.light();
     void this.loadView();
   }
-  /** the light is there at once: before anybody sees this home, or right at the start of a flight */
+  /** the light is there at once: before anybody sees this home */
   arrive() {
     glideLight(this.now, this.target, 1);
     Object.assign(this.sky, this.skyTo);
@@ -836,9 +736,13 @@ export class HomeWorld {
     this.all = on;
     this.cull();
   }
-  /** the home as somebody inside sees it: roof on, all of it real, no pictures of a flight. The rehearsal of a flight leaves it cut open, so a walk asks for this before every picture. Costs nothing when it is so already */
+  /** the home as one looks into it from above: no ceiling, and the walls end above the furniture */
+  opened() {
+    this.showAll(true);
+    this.setCut(1.5, false);
+  }
+  /** the home as somebody inside sees it, roof on. An opened floor leaves it cut open, so a walk asks for this before every picture. Costs nothing when it is so already */
   inside() {
-    if (this.layers.real !== 1 || this.layers.pictures.length) this.show(1);
     this.showAll(false);
     this.setCut(99, true);
   }
@@ -997,17 +901,11 @@ export class HomeWorld {
     c.fov = a < 1.25 ? Math.min(82, 2 * Math.atan(Math.tan((p.fov * RAD) / 2) * Math.min(1.45, 1.25 / a) ** 0.62) / RAD) : p.fov;
     c.aspect = a;
     // high above the home nothing is near: a longer first distance gives cleaner thin edges far away
-    c.near = this.layers.real > 0 ? Math.min(1.5, Math.max(0.1, (p.z - 4) * 0.06)) : 1.5;
+    c.near = Math.min(1.5, Math.max(0.1, (p.z - 4) * 0.06));
     c.position.set(p.x, p.z, -p.y);
     const cp = Math.cos(p.pitch * RAD);
     c.lookAt(p.x + Math.cos(p.yaw * RAD) * cp, p.z + Math.sin(p.pitch * RAD), -(p.y + Math.sin(p.yaw * RAD) * cp));
     c.updateProjectionMatrix();
-    if (p.frame) {
-      // the cut-out of the homepage picture: left, right, bottom, top as slopes
-      const [l, r, b, t] = p.frame.map((v) => v * c.near);
-      c.projectionMatrix.makePerspective(l, r, t, b, c.near, c.far);
-      c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
-    }
     c.updateMatrixWorld(true);
   }
 
@@ -1078,15 +976,40 @@ export class HomeWorld {
     return moved || a.rain > 0.01 || a.snow > 0.01;
   }
 
+  private readonly star = new Shooting();
+  /** a shooting star at night, there where the visitor looks. Answers whether one is on its way */
+  private shoot(dt: number) {
+    const u = this.view.material.uniforms;
+    const clear = this.now.view[3] * (1 - this.sky.clouds) * (1 - this.sky.fog);
+    if (this.star.tick(dt, this.calm || this.veil || this.all ? 0 : clear)) {
+      const side = Math.random() < 0.5 ? 1 : -1;
+      // direction 90 is the lake, straight ahead in the view
+      const ahead = 90 - this.pose.yaw;
+      const place = (to: THREE.Vector3, az: number, up: number) => to.set(Math.sin(az * RAD) * Math.cos(up * RAD), Math.sin(up * RAD), -Math.cos(az * RAD) * Math.cos(up * RAD));
+      // an upright screen shows less of the sky to the sides
+      const half = this.aspect < 1 ? 13 : 24;
+      const from = ahead - side * half * (0.8 + Math.random() * 0.35);
+      const to = ahead + side * half * (0.35 + Math.random() * 0.4);
+      // above the mountains. From a room only a low strip of the sky can be seen, on the terrace much more
+      const open = this.room === "terrace";
+      const end = ridgeAt(to) + 1.5 + Math.random();
+      const top = Math.max(ridgeAt(from), ridgeAt((from + to) / 2)) + 1.5;
+      place(u.uStarA.value, from, Math.max(top, end + (open ? 8 : 2.5)) + Math.random() * (open ? 5 : 1));
+      place(u.uStarB.value, to, end);
+    }
+    (u.uStarRun.value as THREE.Vector2).set(this.star.run, clear);
+    return this.star.run >= 0;
+  }
+
   /** did the camera move in the last picture, and where it was */
   moving = false;
   private stood: number[] = [];
   /** draws only when something moved */
   frame(dt: number, going: boolean) {
     this.time += dt;
-    // a camera that is led from outside (the flight) moves too: added together, its pictures would smear
+    // a camera that is led from outside moves too: added together, its pictures would smear
     const p = this.pose;
-    const at = [p.x, p.y, p.z, p.yaw, p.pitch, p.fov, this.shared.uCut.value as number, ...(p.frame ?? [])];
+    const at = [p.x, p.y, p.z, p.yaw, p.pitch, p.fov, this.shared.uCut.value as number];
     this.moving = going || at.length !== this.stood.length || at.some((v, i) => Math.abs(v - this.stood[i]) > 1e-5);
     this.stood = at;
     const moving = this.moving;
@@ -1097,6 +1020,10 @@ export class HomeWorld {
       this.touch(2);
     }
     if (this.weather(dt)) this.touch(2);
+    const star = this.shoot(dt);
+    if (star) this.touch(2);
+    // the moment the visitor comes to rest: the picture changes from moving to standing anyway
+    if (!moving && !this.still && this.size.grow()) this.resize(this.w, this.h);
     this.still = moving ? 0 : this.still + dt;
     if (!moving && !this.dirty && !this.veil && this.post.full && this.quiet()) return false;
     this.dirty = Math.max(0, this.dirty - 1);
@@ -1109,27 +1036,19 @@ export class HomeWorld {
     }
     this.apply();
     this.renderer.info.reset();
-    const { real, pictures } = this.layers;
-    const home = real > 0.001;
-    const flat = real < 0.999;
-    this.post.last.uniforms.uBloom.value = 0.1 + 0.2 * real;
-    this.post.last.uniforms.uVignette.value = 0.32 * real;
-    this.post.last.uniforms.uDash.value = this.dash;
-    this.getUsedTo(dt, real);
-    if (!this.tower && this.all && home) this.scene.add((this.tower = floorsBelow(this.shared)), (this.core = coreCap(this.shared)));
+    this.getUsedTo(dt);
+    if (!this.tower && this.all) this.scene.add((this.tower = floorsBelow(this.shared)), (this.core = coreCap(this.shared)));
     if (this.tower && this.core) {
       this.tower.visible = this.all;
       this.core.position.y = this.shared.uCut.value - 0.004;
       this.core.visible = this.all && this.shared.uCut.value < 3;
     }
-    if (home) {
-      this.reflections(moved);
-      this.mirror();
-    }
+    this.reflections(moved);
+    this.mirror();
     // standing still, the whole picture moves by less than one point, another way every time, and all of them are added together.
-    // Falling rain and snow would melt away in a long sum
-    const falls = this.sky.rain + this.sky.snow > 0.01;
-    const move = this.post.shift(!moving && !flat && !this.veil && !falls && this.still > 0.12 && moved < 0.002);
+    // Falling rain and snow and a shooting star would melt away in a long sum
+    const falls = star || this.sky.rain + this.sky.snow > 0.01;
+    const move = this.post.shift(!moving && !this.veil && !falls && this.still > 0.12 && moved < 0.002);
     // the sum shows finer things than one picture: the patterns are read as fine as the screen can show them
     this.shared.uBias.value = move ? -Math.log2(this.renderer.domElement.width / this.post.main.width) - 0.25 : 0;
     if (move) {
@@ -1138,20 +1057,13 @@ export class HomeWorld {
       e[9] += (2 * move[1]) / this.post.main.height;
       this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
     }
-    if (flat) this.fly(pictures);
-    if (home) {
-      const r = this.renderer;
-      r.setRenderTarget(this.post.take(!!move && this.post.gathering));
-      r.setClearColor(0x2a3340, 1);
-      r.clear();
-      r.render(this.scene, this.camera);
-      if (flat) this.post.blend(1 - real);
-    }
-    // only the home itself: the pictures of the tower have their shadows from Blender
-    this.post.contact(this.camera, home ? 0.85 * real : 0);
-    const sun = this.sunOnScreen();
-    sun.on *= real;
-    this.post.finish(sun, this.time, move ? 40 : 0, move ?? undefined);
+    const r = this.renderer;
+    r.setRenderTarget(this.post.take(!!move && this.post.gathering));
+    r.setClearColor(0x2a3340, 1);
+    r.clear();
+    r.render(this.scene, this.camera);
+    this.post.contact(this.camera, 0.85);
+    this.post.finish(this.sunOnScreen(), this.time, move ? 40 : 0, move ?? undefined);
     if (this.veil > 0) {
       this.veil = Math.max(0, this.veil - dt / 1.1);
       this.post.veil(this.veil * this.veil * (3 - 2 * this.veil));
@@ -1159,7 +1071,7 @@ export class HomeWorld {
     return true;
   }
   /** the eye needs a moment when it comes into another room */
-  private getUsedTo(dt: number, real: number) {
+  private getUsedTo(dt: number) {
     const u = this.post.last.uniforms;
     const to = this.probes.get(this.all ? "terrace" : this.room)?.rt.texture ?? null;
     if (!u.tRoomB.value) u.tRoomA.value = u.tRoomB.value = to ?? this.blackCube.texture;
@@ -1170,18 +1082,7 @@ export class HomeWorld {
     }
     const v = this.now.view;
     // outside and at night the light stays as it is
-    u.uEye.value = this.all ? 0 : real * (1 - this.eye) * (v[0] + v[1] + 0.35 * v[2]);
-  }
-  /** the pictures of the flight, all in one go: every layer has its own part of the depth, so the closer picture covers the one behind it */
-  private fly(list: Sheet[]) {
-    const r = this.renderer;
-    const on = new Map(list.map((s) => [s.name, s]));
-    const torn = this.drawn("back");
-    for (const [name, { pic }] of this.pictures) pic.set(on.get(name), this.base, torn);
-    r.setRenderTarget(this.post.take(true));
-    r.setClearColor(0x2a3340, 1);
-    r.clear();
-    r.render(this.trip, this.camera);
+    u.uEye.value = this.all ? 0 : (1 - this.eye) * (v[0] + v[1] + 0.35 * v[2]);
   }
   /** at most one side of one room for each picture of the page: what is missing comes first, then what stands in an old light */
   private reflections(moved: number) {
@@ -1218,6 +1119,7 @@ export class HomeWorld {
   dispose() {
     this.disposed = true;
     this.chores.stop();
+    this.star.dispose();
     this.tilePics.dispose();
     this.empty();
     this.kept.forEach((m) => m.dispose());
@@ -1244,13 +1146,6 @@ export class HomeWorld {
       (t.image as ImageBitmap | undefined)?.close?.();
       t.dispose();
     });
-    this.pictures.forEach((p) => p.pic.dispose());
-    this.behinds.forEach((t) => t.dispose());
-    this.behinds.clear();
-    this.behindMesh?.geometry.dispose();
-    this.behindMesh?.material.dispose();
-    dropGrids();
-    this.pictureTex.forEach((p) => void p.then((t) => t.dispose()));
     this.blackCube.dispose();
     this.mirrorRT?.dispose();
     this.post.dispose();

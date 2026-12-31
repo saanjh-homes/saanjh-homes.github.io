@@ -10,7 +10,6 @@ import { floorEdge, floorReader } from "@/webgl/camera";
 import { SceneSection } from "@/components/scene/SceneSection";
 import { RevealText } from "@/components/ui/Reveal";
 import { PriceButton } from "@/components/contact/PriceButton";
-import { FlightLoader } from "./FlightLoader";
 import { OpenButton, OpenedFloor, openFloor } from "./OpenedFloor";
 
 const at = (floor: number) => (floor - 1) / 39;
@@ -135,7 +134,6 @@ export function ChooseFloor() {
           })}
         </ol>
       </div>
-      <FlightLoader />
       <OpenedFloor />
       {/* on a phone short and small: the arrow buttons stand right beside it */}
       <div ref={tag} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 opacity-0 transition-opacity duration-700 short:hidden">

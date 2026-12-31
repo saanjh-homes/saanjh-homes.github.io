@@ -9,7 +9,7 @@ type Words = {
   story: [string, string];
   /** what one touches in this home, with the colour of it */
   materials: [name: string, colour: string][];
-  /** the rooms in the picture corridor, best first */
+  /** the rooms in the slider over the whole screen, best first */
   show: string[];
 };
 const WORDS: Record<HomeKey, Words> = {
@@ -86,6 +86,25 @@ export type Home = Words & {
 /** from the ground up */
 export const HOMES: Home[] = GROUPS.map((g) => ({ ...WORDS[g.home], key: g.home, name: g.name.split(" ")[0], from: g.from, to: g.to, size: g.size, terrace: g.text, facade: g.image }));
 export const homeByKey = (key: string) => HOMES.find((h) => h.key === key);
+/** what is special about the terrace, short, for the line of facts on the homepage. The words come from the same texts as in floors.ts */
+const TERRACE: Record<HomeKey, string> = {
+  garden: "Closest to the garden",
+  timber: "Timber screens for shade",
+  wave: "Up to about 5.5 m deep",
+  pool: "Up to three glass pools",
+  stone: "Divided by stone walls",
+  horizon: "The most open lake view",
+  sky: "Two storeys on 31 and 33",
+  crown: "Planted, stepped back",
+};
+export type Fact = { name: string; value: string; note: string };
+/** the size and the plan of a home in four short facts */
+export const factsOf = (h: Home): Fact[] => [
+  { name: "Inside", ...(h.key === "crown" ? { value: "580 to 260 m²", note: "Smaller towards the roof" } : { value: "About 660 m²", note: "7,100 sq ft" }) },
+  { name: "Terrace", value: h.key === "crown" ? "On all sides" : "About 280 m²", note: TERRACE[h.key] },
+  { name: "Bedrooms", value: "Four suites", note: "Each with its own bathroom" },
+  { name: "Lake side", value: "Great room", note: "With dining room and master suite" },
+];
 /** the floor a home is shown on, until the visitor picks another one */
 export const showFloor = (h: Home) => h.from + 2;
 

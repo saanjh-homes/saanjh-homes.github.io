@@ -5,8 +5,9 @@ import { whenAwake } from "@/lib/awake";
 import { director, loadWeather, ui } from "@/lib/director";
 import { gsap, prefersReduced } from "@/lib/gsap";
 import { journey } from "@/lib/journey";
-import { Rising } from "@/components/ui/Rising";
+import { arriving } from "@/lib/opening";
 import { WorldLayer } from "@/components/world/WorldLayer";
+import { Loader } from "./Loader";
 import { Shade } from "./Shade";
 import { homeCut } from "@/webgl/camera";
 import type { LivingScene } from "@/webgl/LivingScene";
@@ -75,7 +76,6 @@ function Stage() {
   /** nobody has moved yet: a finished picture stands in for the living one */
   const [quiet, setQuiet] = useState(false);
   const [pictured, setPictured] = useState(false);
-  const [risen, setRisen] = useState(false);
   const ready = ui.use((s) => s.ready);
   const webgl = ui.use((s) => s.webgl);
   const calm = ui.use((s) => s.calm);
@@ -158,8 +158,9 @@ function Stage() {
     ro.observe(host);
     // the plain sections cover the scene: stop drawing there
     const watch = () => {
+      const { scene: over, open, covered } = journey.get();
       const paper = document.getElementById("paper");
-      seen = (!paper || paper.getBoundingClientRect().top > 0) && !(journey.get().scene === "floor" && journey.get().flight > 0);
+      seen = (!paper || paper.getBoundingClientRect().top > 0) && !(over === "floor" && (open || covered));
     };
     const offJourney = journey.subscribe(watch);
     window.addEventListener("scroll", watch, { passive: true });
@@ -191,17 +192,23 @@ function Stage() {
   }, [webgl]);
 
   useEffect(() => live.current?.setCalm(calm), [calm, ready]);
+  // the loader in front reads how far the picture is
+  useEffect(() => {
+    arriving.done = ready || pictured || !webgl;
+  }, [ready, pictured, webgl]);
+  useEffect(() => {
+    arriving.part = () => (part.current < 0 ? Math.min(0.8, (performance.now() - since.current) / 3000) : part.current);
+    return () => void (arriving.done = false);
+  }, []);
 
   return (
     <div ref={box} aria-hidden="true" className="absolute inset-0 overflow-hidden bg-slate">
       {webgl ? (
         <>
-          {quiet && <div className={`absolute inset-0 transition-opacity duration-[1400ms] ${risen ? "opacity-100" : "opacity-0"}`}><StillPictures onFirst={() => setPictured(true)} /></div>}
+          {quiet && <StillPictures onFirst={() => setPictured(true)} />}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <noscript><img src="/scene/sunset.webp" alt="" className="absolute inset-0 size-full object-cover" /></noscript>
-          <canvas ref={canvas} className={`absolute inset-0 size-full transition-opacity duration-[1400ms] ${ready && risen ? "opacity-100" : "opacity-0"}`} />
-          {/* the loader: the floors draw themselves exactly where the tower will stand */}
-          <Rising at="scene" progress={() => (part.current < 0 ? Math.min(0.8, (performance.now() - since.current) / 3000) : part.current)} done={ready || pictured} onRisen={() => setRisen(true)} />
+          <canvas ref={canvas} className={`absolute inset-0 size-full transition-opacity duration-[1400ms] ${ready ? "opacity-100" : "opacity-0"}`} />
         </>
       ) : (
         <StillPictures />
@@ -214,10 +221,17 @@ function Stage() {
 /** Lives in the layout, outside the scrolling content, but only on the homepage. */
 export function StageLayer() {
   const path = usePath();
-  return <div id="stage" className="fixed inset-0 z-0 max-h-[100lvh]">{path === "/" && (
-        <>
-          <Stage />
-          <WorldLayer />
-        </>
-      )}</div>;
+  return (
+    <>
+      <div id="stage" className="fixed inset-0 z-0 max-h-[100lvh]">
+        {path === "/" && (
+          <>
+            <Stage />
+            <WorldLayer />
+          </>
+        )}
+      </div>
+      {path === "/" && <Loader />}
+    </>
+  );
 }

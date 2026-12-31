@@ -33,6 +33,8 @@ export const tour = createStore({
 export const pickFloor = (floor: number) => tour.set({ floor: Math.min(40, Math.max(1, Math.round(floor))), chosen: true });
 /** the way into the home of the chosen floor */
 export const homeLink = (room?: string, floor = tour.get().floor) => `/residence?floor=${floor}${room ? `&room=${room}` : ""}`;
+/** the same without a stop above the home: down through the open ceiling, and the walk begins */
+export const insideLink = (floor: number) => `${homeLink(undefined, floor)}&inside=1`;
 
 export const WEATHERS: [Kind, string][] = [
   ["clear", "Clear"],
@@ -76,3 +78,4 @@ export function partOf(w: Weights): Exclude<LightMode, "auto"> {
 
 // the homepage picture follows the same choice
 tour.subscribe(() => director.choose(tour.get().light, tour.get().weather));
+if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") Object.assign(window, { tour });

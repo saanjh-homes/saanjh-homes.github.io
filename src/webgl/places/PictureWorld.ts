@@ -1,15 +1,20 @@
 import * as THREE from "three";
 import { MADE, bitmap } from "@/webgl/world/bitmap";
+import { along, type Key } from "./line";
 import type { Stage } from "./stage";
 import type { Spot } from "./way";
 
 const RAD = Math.PI / 180;
 const v = <T,>(value: T) => ({ value });
-/** one finished picture: where its camera stood (plan metres) and looked (degrees) */
-export type Key = readonly [x: number, y: number, z: number, yaw: number, pitch: number];
+/**
+ * Between two rendered pictures lie three calculated ones (website-tools/places/between.py), one for every 12 centimetres of the way: 000, 000-1, 000-2, 000-3, 001 ...
+ * With a rendered one every half metre alone, the leaves beside the path fell to pieces and came together again at each of them (Jay, 31 December 2026).
+ */
+const PARTS = 4;
 export type PictureSpec = {
-  /** folder with 000.avif and 000-d.webp, 001 ... */
+  /** folder with 000.avif and 000-d.webp, 000-1.avif ... */
   dir: string;
+  /** where the cameras of the rendered pictures stood */
   keys: readonly Key[];
   /** degrees the picture shows from left to right */
   hfov: number;
@@ -105,14 +110,24 @@ void main() {
 
 /**
  * A walk through finished Blender pictures. Each picture keeps its depth, so it can be stretched over the real distances and looked at from a little beside its own place.
- * The visitor is always between two of them: both are drawn from where the visitor stands and mixed, and each one fills the gaps of the other. That makes 87 pictures one soft walk.
+ * The visitor is always between two of them: both are drawn from where the visitor stands and mixed, and each one fills the gaps of the other. That makes 345 pictures one soft walk.
+ * Inside this class pictures are counted finely: four numbers for one step from a rendered picture to the next.
  */
 export class PictureWorld implements Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly pose: Spot = { x: 0, y: 0, z: 2, yaw: 0, pitch: 0, fov: 50, shift: 0 };
   ready = false;
-  /** place on the way, counted in pictures: 3.5 = half way between the fourth and the fifth */
+  /** place on the way, counted in rendered pictures: 3.5 = half way between the fourth and the fifth */
   at = 0;
+  /** where the camera of every picture stood, the calculated ones too */
+  private keys: Key[] = [];
+  /** the two pictures on the screen */
+  private pair: [number, number] = [0, 0];
+  /** every picture, every second, or only the rendered ones: what this computer can unpack while the visitor walks */
+  private stride = 1;
+  private late = 0;
+  private ahead = 1;
+  private was = 0;
   /** 0 to 1: the visitor looks down at what lies in front of them. Only wide screens need it, upright ones show the ground anyway */
   low = 0;
   private w = 1;
@@ -184,6 +199,8 @@ export class PictureWorld implements Stage {
     if (spec === this.spec && this.ground.geometry.index) return;
     this.spec = spec;
     this.store = { files: [], here: [] };
+    this.keys = Array.from({ length: (spec.keys.length - 1) * PARTS + 1 }, (_, i) => (i % PARTS ? along(spec.keys, i / PARTS) : spec.keys[i / PARTS]));
+    this.pair = [-1, -1];
     [...this.shots.keys()].forEach((i) => this.drop(i));
     const side = Math.tan((spec.hfov * RAD) / 2);
     (this.pic.uniforms.uWide.value as THREE.Vector2).set(side, side / spec.aspect);
@@ -207,7 +224,7 @@ export class PictureWorld implements Stage {
 
   // ------------------------------------------------------------------ loading
   async start(onStep?: (part: number) => void) {
-    const first = [0, 1, 2].map((i) => this.bring(i));
+    const first = [0, 4, 1, 2, 3, 8, 5, 6, 7].map((i) => this.bring(i));
     let done = 0;
     first.forEach((p) => void p.then(() => !this.disposed && onStep?.(++done / first.length)));
     await Promise.all(first);
@@ -216,7 +233,7 @@ export class PictureWorld implements Stage {
     this.dirty = 2;
   }
   private name(i: number) {
-    return `/world/places/${this.spec.dir}/${String(i).padStart(3, "0")}`;
+    return `/world/places/${this.spec.dir}/${String(Math.floor(i / PARTS)).padStart(3, "0")}${i % PARTS ? `-${i % PARTS}` : ""}`;
   }
   /** the files of one picture, still packed */
   private file(i: number) {
@@ -250,7 +267,8 @@ export class PictureWorld implements Stage {
     });
   }
   private next = () => {
-    this.line.sort((a, b) => Math.abs(a.i - this.at - 0.5) - Math.abs(b.i - this.at - 0.5));
+    const at = this.at * PARTS + 0.5 * this.ahead;
+    this.line.sort((a, b) => Math.abs(a.i - at) - Math.abs(b.i - at));
     this.line.shift()?.go();
     if (this.line.length) requestAnimationFrame(this.next);
   };
@@ -291,24 +309,71 @@ export class PictureWorld implements Stage {
   }
   /** pictures around the visitor lie ready on the graphics card, the files of the whole way arrive one after the other */
   private supply() {
-    const n = this.spec.keys.length;
-    const near = Math.floor(this.at);
-    const [back, on] = this.o.small ? [2, 4] : [3, 6];
-    for (const i of [...this.shots.keys()]) if (i < near - back - 1 || i > near + on + 1) this.drop(i);
+    const n = this.keys.length;
+    const at = this.at * PARTS;
+    const near = Math.min(n - 1, Math.floor(at));
+    if (Math.abs(this.at - this.was) > 1e-4) this.ahead = this.at > this.was ? 1 : -1;
+    this.was = this.at;
+    const [back, on] = this.o.small ? [3, 9] : [4, 14];
+    const far = on + PARTS * 2;
+    // the side the visitor walks to needs more than the side behind
+    const [lo, hi] = this.ahead > 0 ? [near - back - PARTS, near + far] : [near - far, near + back + PARTS];
+    for (const i of [...this.shots.keys()]) if ((i < lo - 1 || i > hi + 1) && !this.pair.includes(i)) this.drop(i);
     if (performance.now() < this.pause) return;
-    for (let k = 0; k <= on; k++) for (const i of k <= back ? [near + k, near - k] : [near + k]) if (i >= 0 && i < n && !this.shots.has(i)) void this.bring(i).catch(() => undefined);
-    for (let k = 0; k < n && this.busy < 5; k++) {
-      const i = (near + k) % n;
-      if (!this.store.files[i]) void this.file(i).catch(() => undefined);
+    let coming = 0;
+    this.shots.forEach((q) => (coming += q === "coming" ? 1 : 0));
+    const ask = (i: number) => {
+      if (i < 0 || i >= n || coming >= 6 || this.shots.has(i)) return;
+      coming++;
+      void this.bring(i).catch(() => undefined);
+    };
+    // the rendered ones on both sides first: with them there is always a picture
+    const step = Math.floor(near / PARTS) * PARTS;
+    for (const i of [step, step + PARTS, step + PARTS + this.ahead * PARTS]) ask(i);
+    for (let k = 0; k <= far; k++) for (const i of k <= back ? [near + k * this.ahead, near - k * this.ahead] : [near + k * this.ahead]) if (i % (k > on ? PARTS : this.stride) === 0) ask(i);
+    // files: six steps of the way after each other, in each of them the rendered pictures, then the one half way, then the others
+    const part = PARTS * 6;
+    for (let k = 0; k < n && this.busy < 6; k += part) {
+      for (const [every, from] of [[4, 0], [4, 2], [2, 1]])
+        for (let i = step + k + from; i < step + k + part && this.busy < 6; i += every) {
+          const q = i % (n - 1 + PARTS);
+          if (q < n && !this.store.files[q]) void this.file(q).catch(() => undefined);
+        }
     }
   }
   private pause = 0;
+  private shot(i: number) {
+    const s = this.shots.get(i);
+    return s && s !== "coming" ? s : null;
+  }
+  /** The two pictures to the left and right of a place. They stay until the visitor has left the space between them: a change of picture on the way would be a small jump. */
+  private around(at: number): [number, number] | null {
+    const n = this.keys.length;
+    const [l, r] = this.pair;
+    if (l < at + 1e-6 && r > at - 1e-6 && r > l && this.shot(l) && this.shot(r)) return this.pair;
+    let a = Math.min(n - 2, Math.max(0, Math.floor(at + 1e-6)));
+    let b = a + 1;
+    // one that is not here yet is left out, but never further than the rendered pictures on both sides
+    const low = Math.floor(a / PARTS) * PARTS;
+    while (a > low && !this.shot(a)) a--;
+    while (b < low + PARTS && !this.shot(b)) b++;
+    if (!this.shot(a) || !this.shot(b)) return null;
+    if (l >= 0 && this.stride < PARTS) {
+      // too slow to have all of them in time: every second one is then better than some that are missing
+      this.late = b - a > this.stride ? this.late + 1 : Math.max(0, this.late - 0.1);
+      if (this.late > 7) {
+        this.stride *= 2;
+        this.late = 0;
+      }
+    }
+    return (this.pair = [a, b]);
+  }
   /** how far one can walk without a gap */
   get until() {
-    const n = this.spec.keys.length;
-    let i = Math.floor(this.at);
-    while (i < n && this.store.here[i]) i++;
-    return i >= n ? 1 : this.share(Math.max(0, i - 1));
+    const n = this.keys.length;
+    let i = Math.floor(this.at) * PARTS;
+    while (i < n && this.store.here[i]) i += PARTS;
+    return i >= n ? 1 : this.share(Math.max(0, i / PARTS - 1));
   }
   /** the nearest place where the visitor stands exactly in one of the pictures: there every leaf is sharp */
   calmAt(p: number) {
@@ -377,7 +442,7 @@ export class PictureWorld implements Stage {
     this.renderer.render(this.sheet, this.flat);
   }
   private stretch(i: number, s: Shot, to: THREE.WebGLRenderTarget) {
-    const [x, y, z, yaw, pitch] = this.spec.keys[i];
+    const [x, y, z, yaw, pitch] = this.keys[i];
     const u = this.pic.uniforms;
     const [a, b] = [yaw * RAD, pitch * RAD];
     u.tPic.value = s.pic;
@@ -401,14 +466,15 @@ export class PictureWorld implements Stage {
       if (this.drawn && this.air) this.finish();
       return false;
     }
-    const n = this.spec.keys.length;
-    const a = Math.min(n - 2, Math.max(0, Math.floor(this.at)));
-    const [one, two] = [this.shots.get(a), this.shots.get(a + 1)];
+    const at = this.at * PARTS;
+    const pair = this.around(at);
     // after a jump the old picture stays until the new ones are here
-    if (!one || !two || one === "coming" || two === "coming") {
+    if (!pair) {
       this.dirty = 2;
       return false;
     }
+    const [a, b] = pair;
+    const mix = Math.min(1, Math.max(0, (at - a) / (b - a)));
     this.dirty = Math.max(0, this.dirty - 1);
     const p = this.pose;
     const c = this.camera;
@@ -423,14 +489,14 @@ export class PictureWorld implements Stage {
     // how much of a picture one point of the screen covers, seen from the picture's own place
     const [half, wide, px] = [this.half, this.pic.uniforms.uWide.value as THREE.Vector2, this.last.uniforms.uPx.value as THREE.Vector2];
     this.pic.uniforms.uOne.value = ((half[0] * px.x) / wide.x) * ((half[1] * px.y) / wide.y);
-    this.stretch(a, one, this.rt[0]);
-    this.stretch(a + 1, two, this.rt[1]);
-    this.both.uniforms.uMix.value = this.at - a;
+    this.stretch(a, this.shot(a)!, this.rt[0]);
+    this.stretch(b, this.shot(b)!, this.rt[1]);
+    this.both.uniforms.uMix.value = mix;
     this.draw(this.both, this.rt[2]);
     this.veil = Math.max(0, this.veil - dt / 1.1);
     this.last.uniforms.uVeil.value = this.veil * this.veil * (3 - 2 * this.veil);
     if (this.air) {
-      this.air.material.uniforms.tDeep.value = this.rt[this.at - a > 0.5 ? 1 : 0].depthTexture;
+      this.air.material.uniforms.tDeep.value = this.rt[mix > 0.5 ? 1 : 0].depthTexture;
       (this.air.material.uniforms.uEye.value as THREE.Vector3).copy(c.position);
     }
     this.finish();

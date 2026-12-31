@@ -8,6 +8,10 @@ const BRISK = 1.22;
 const REACH = 3;
 /** seconds with the last view before the page can go on */
 const STAY = 1.4;
+/** degrees the head turns with the mouse, to the side and up. More than this sweeps the whole room over the screen, and the eye sees it blurred (Jay, 31 December 2026: 13 and 6 before) */
+const SWAY = [5, 2.5];
+/** metres to the middle of a model that is seen from outside */
+const FAR = 70;
 const damp = (a: number, b: number, speed: number, dt: number) => a + (b - a) * (1 - Math.exp(-speed * dt));
 const hold = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
@@ -154,6 +158,19 @@ export class Guide<W extends Stage = Stage> {
     return 0;
   }
 
+  private stroll(p: Spot, k: number) {
+    const [turn, tip] = [(p.yaw * Math.PI) / 180, (p.pitch * Math.PI) / 180];
+    // what is looked at stays in the middle
+    const [x, y, z] = [p.x + Math.cos(turn) * Math.cos(tip) * FAR, p.y + Math.sin(turn) * Math.cos(tip) * FAR, p.z + Math.sin(tip) * FAR];
+    const to = turn + ((this.lean.x * 5 - hold(this.head.yaw, -40, 40) * 0.6) * Math.PI * k) / 180;
+    const up = tip + ((this.lean.y * 2.2 + hold(this.head.pitch, -20, 20) * 0.3) * Math.PI * k) / 180;
+    p.x = x - Math.cos(to) * Math.cos(up) * FAR;
+    p.y = y - Math.sin(to) * Math.cos(up) * FAR;
+    p.z = z - Math.sin(up) * FAR;
+    p.yaw = (to * 180) / Math.PI;
+    p.pitch = (up * 180) / Math.PI;
+  }
+
   /** once per frame. Answers whether the picture changes */
   update(dt: number) {
     const p = this.world.pose;
@@ -180,13 +197,14 @@ export class Guide<W extends Stage = Stage> {
     this.head.yaw = damp(this.head.yaw, this.headTo.yaw, 6, dt);
     this.head.pitch = damp(this.head.pitch, this.headTo.pitch, 6, dt);
     const s = this.spot;
-    // far outside the whole parking is one picture: there the head moves only a little
-    const inside = this.round ? 0 : 1 - Math.min(1, s.shift / 0.5);
-    const small = this.round ? 0 : 0.12 + 0.88 * inside;
+    // in front of a hall that is cut open the visitor does not turn the head, but walks a few steps round the model
+    const out = this.round ? 0 : (this.world.outside?.(s) ?? 0);
+    const small = this.round ? 0 : 1 - out;
     Object.assign(p, s);
     const [a, b] = this.world.reach ?? [999, 999];
-    p.yaw = s.yaw + hold((this.round ? 0 : this.head.yaw * small) - this.lean.x * Math.min(13, a) * small, -a, a);
-    p.pitch = hold(s.pitch + hold((this.round ? 0 : this.head.pitch * small) - this.lean.y * Math.min(6, b) * small, -b, b), -60, 50);
+    p.yaw = s.yaw + hold(this.head.yaw * small - this.lean.x * Math.min(SWAY[0], a) * small, -a, a);
+    p.pitch = hold(s.pitch + hold(this.head.pitch * small - this.lean.y * Math.min(SWAY[1], b) * small, -b, b), -60, 50);
+    if (out > 0.001) this.stroll(p, out);
     return more + Math.abs(p.x - before.x) + Math.abs(p.y - before.y) + Math.abs(p.z - before.z) + Math.abs(wrap(p.yaw - before.yaw)) * 0.02 + Math.abs(p.pitch - before.pitch) * 0.02 + Math.abs(p.fov - before.fov) * 0.02 > (this.world.calmAt ? 0.00004 : 0.0006);
   }
 }

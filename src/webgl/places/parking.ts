@@ -1,5 +1,5 @@
 import type { PlaceSpec, PlaceWorld } from "./PlaceWorld";
-import { Way } from "./way";
+import { Way, type Spot } from "./way";
 
 /** The parking under the arrival court. Its shape: v3/3d-models/scripts/parking.py. The numbers here have to stay the same as there */
 export const FLOORS = { l1: -3.72, l2: -7.42, l3: -11.12 };
@@ -9,22 +9,16 @@ const EYE = 1.62;
 
 export const PARKING: PlaceSpec = {
   id: "parking",
-  parts: ["l1", "l2", "l3", "cut", "lid"],
+  parts: ["l1", "l2", "l3", "lid"],
   floors: FLOORS,
   probes: Object.fromEntries(LEVELS.map(([k, z]) => [k, hall(z)])),
   cars: true,
   lights: [{ name: "lamps", day: [1, 1, 1] }],
-  // the garden was taken in the middle of the court. Seen from the meadow it stands further away, and comes closer on the flight
-  view: {
-    gain: 0.8,
-    evening: true,
-    away: (p) => {
-      const k = Math.min(1, Math.max(0, (-8 - p.y) / 46)) ** 0.7;
-      return [1 + 1.5 * k, 4.5 * k];
-    },
-  },
+  // cut open it is a lit model on a dark ground. Before 31 December 2026 a picture of the garden stood behind it, which could never move together with the cars
+  dark: true,
+  outside: (p) => Math.min(1, Math.max(0, (-20 - p.y) / 36)),
   seen: (p, open, small) => {
-    if (open > 0.5) return ["l1", "l2", "l3", "cut"];
+    if (open > 0.5) return ["l1", "l2", "l3", "lid"];
     // one level fills the view. Riding down shows two, and the open shafts show the next one below
     const k = LEVELS.findIndex(([, z]) => p.z > z + 0.02);
     const i = k < 0 ? LEVELS.length - 1 : k;
@@ -49,11 +43,18 @@ export const SHOW: Record<string, { at: [number, number]; far: number; turn: [nu
 };
 
 /** From the garden into the first level, down with both car lifts, and to the lift that goes home. */
-export function parkingWay() {
+const VIEWS = {
+  wide: { at: [-30, -62, 11], look: [0.4, 0, -6], fov: 33, shift: 0.02 },
+  // a phone sees the model from its corner
+  tall: { at: [-52, -58, 18], look: [0, -3, -6.4], fov: 41, shift: 0 },
+  // a phone on its side: the words stand on the left, the model on the right
+  long: { at: [-34, -60, 11], look: [-20, 0, -5], fov: 40, shift: 0 },
+} satisfies Record<string, ConstructorParameters<typeof Way>[0]>;
+export function parkingWay(view: keyof typeof VIEWS = "wide") {
   const [a, b, c] = [FLOORS.l1, FLOORS.l2, FLOORS.l3];
   const lane = 4.7;
   const bend = 3.7;
-  const w = new Way({ at: [9.6, -54, 3.4], look: [9.6, 0, 3.4], fov: 31, shift: 0.5 }, EYE);
+  const w = new Way(VIEWS[view], EYE);
   w.mark("levels").wait(1.2);
   // in between two empty places
   w.move("open", 0, 0.05, 4.55).move("light", 1, 2.4, 3).fly([-9.2, -7.9], a, 5.2, { look: [-9.2, 6, a + 1.5], fov: 60 });
@@ -78,6 +79,13 @@ export function parkingWay() {
   w.move("home", 1, 1.9, 0.5).go([[-0.7, -7.9], [0, -7.2]], { speed: 1.7, look: [0, -2.6, c + 1.32] });
   w.mark("home", 1.1).wait(2.6);
   return w;
+}
+
+/** the way for the screen as it is now: a phone may be turned at any time */
+export function parkingCourse(world: PlaceWorld) {
+  // only the first view differs, all of them take the same time
+  const [wide, tall, long] = [parkingWay(), parkingWay("tall"), parkingWay("long")];
+  return { wide, course: { time: wide.time, marks: wide.marks, at: (t: number, o: Spot) => (world.aspect < 1.1 ? tall : world.aspect > 1.95 ? long : wide).at(t, o) } };
 }
 
 /** doors, platforms and light at this second of the way */

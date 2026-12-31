@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { Corridor } from "@/components/homes/Corridor";
 import { DayEvening } from "@/components/homes/DayEvening";
 import { FloorPicker } from "@/components/homes/FloorPicker";
 import { HomeHero } from "@/components/homes/HomeHero";
 import { RoomPlan } from "@/components/homes/RoomPlan";
+import { RoomSlider } from "@/components/homes/RoomSlider";
 import { PageLink } from "@/components/layout/Curtain";
 import { Footer } from "@/components/layout/Footer";
 import { Parallax } from "@/components/ui/Parallax";
@@ -62,7 +62,7 @@ export default async function HomePage({ params }: Props) {
           ))}
         </dl>
       </section>
-      <Corridor title={`Rooms of ${home.title}`} floor={floor} shots={home.show.slice(1).map((id) => roomIn(home, id))} />
+      <RoomSlider title={`Rooms of ${home.title}`} floor={floor} shots={home.show.slice(1).map((id) => roomIn(home, id))} />
       <section className="shell bg-slate pb-20 pt-20 md:pb-28 md:pt-28">
         <div className="mb-9 flex flex-col gap-4 md:mb-12 md:flex-row md:items-end md:justify-between md:gap-16">
           <RevealText as="h2" className="t-xl">One room, two moods</RevealText>

@@ -1,5 +1,6 @@
 import { STEPS, STOPS_AT } from "./gardenSteps";
 import type { Course } from "./Guide";
+import { along } from "./line";
 import type { PictureSpec, PictureWorld } from "./PictureWorld";
 import type { Spot } from "./way";
 
@@ -51,12 +52,7 @@ export function gardenWay(): Garden {
   };
   const marks = Object.entries(STOPS_AT).map(([id, i], q) => ({ id, at: q ? second(i) : 0, say: q ? Math.max(0.1, second(i) - 3.6) : 0 }));
   const at = (t: number, o: Spot) => {
-    const u = step(t);
-    const i = Math.min(n - 2, Math.floor(u));
-    const f = u - i;
-    const [a, b, c, d] = [STEPS[Math.max(0, i - 1)], STEPS[i], STEPS[i + 1], STEPS[Math.min(n - 1, i + 2)]];
-    const round = (j: number) => 0.5 * (2 * b[j] + (c[j] - a[j]) * f + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * f * f + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * f ** 3);
-    [o.x, o.y, o.z, o.yaw, o.pitch] = [0, 1, 2, 3, 4].map(round);
+    [o.x, o.y, o.z, o.yaw, o.pitch] = along(STEPS, step(t));
     o.shift = 0;
     return o;
   };

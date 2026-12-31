@@ -22,6 +22,8 @@
 @custom-variant plain (html:not(.js) &);
 /* a phone held sideways */
 @custom-variant short (@media (min-width: 640px) and (min-aspect-ratio: 11/10) and (max-height: 520px));
+/* a phone held upright with the bars of the browser: only the most important things fit */
+@custom-variant low (@media (max-width: 639px) and (min-height: 560px) and (max-height: 770px));
 
 @layer base {
   /* the lower part of a long page is sent as a hidden block, and a script puts it in its place (components/ui/Later.tsx). Without scripts it stands where it is */
@@ -163,6 +165,26 @@
 .rise-group { animation: rise-group 0.9s cubic-bezier(0.22, 0.8, 0.3, 1) backwards; }
 @keyframes rise { from { opacity: 0.1; transform: translateY(0.8em); filter: blur(8px); } }
 @keyframes rise-group { from { opacity: 0; transform: translateY(26px); } }
+/* The loader of the homepage. While it stands (class "opening") the words wait, still painted once, faint and behind it: so the page counts as shown and nothing jumps later */
+.loader { visibility: hidden; pointer-events: none; transition: visibility 0s 1.25s; }
+.loader-ground, .loader-words { opacity: 0; transition: opacity 1.05s ease; }
+.loader-words { transition-duration: 0.4s; }
+.opening .loader { visibility: visible; pointer-events: auto; touch-action: none; transition: none; }
+.opening :is(.loader-ground, .loader-words) { opacity: 1; transition: none; }
+.opening :is(.rise, .rise-group) { animation-play-state: paused; }
+.opening :is(header, .page-arrows) { opacity: 0; }
+.opened :is(header, .page-arrows) { animation: bar-in 1s 0.15s ease backwards; }
+@keyframes bar-in { from { opacity: 0; } }
+/* The loader between the tower and an opened floor: 460 ms to cover the page (COVER in FloorLoader.tsx), then the ground goes slowly while the lines of the chosen floor open */
+.floor-ground { animation: ground-in 0.42s ease both; }
+.floor-words { animation: ground-in 0.5s 0.15s ease backwards; transition: opacity 0.4s ease; }
+.floor-loader.opens .floor-ground { animation: ground-out 1.25s cubic-bezier(0.35, 0, 0.4, 1) both; }
+.floor-loader.opens .floor-words { opacity: 0; }
+.floor-loader.goes { opacity: 0; transition: opacity 0.5s ease; }
+@keyframes ground-in { from { opacity: 0; } }
+@keyframes ground-out { to { opacity: 0; } }
+/* "Step inside" in the middle of the building: two soft rings go out from it, one after the other */
+.cta-big { min-height: 60px; padding-inline: 30px; font-size: 18px; box-shadow: 0 18px 44px -14px rgb(10 14 20 / 0.75); }
 /* a row of choices: a thin line under the one that is on */
 /* a soft shade under words that lie on a picture: strongest where the words are */
 .scrim { position: absolute; inset: auto 0 0 0; height: 62%; pointer-events: none; background: radial-gradient(72% 104% at 0% 100%, rgb(24 29 38 / 0.74), rgb(24 29 38 / 0.42) 45%, transparent 76%), linear-gradient(to top, rgb(24 29 38 / 0.84), rgb(24 29 38 / 0.22) 46%, transparent); }

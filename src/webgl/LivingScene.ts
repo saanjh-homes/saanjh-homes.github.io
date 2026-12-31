@@ -5,6 +5,7 @@ import { LOOKS, type Look, type Mood } from "./looks";
 import { QUAD_VERT } from "./shaders/common";
 import { FOG_FRAG, MIX_FRAG, SCENE_FRAG, TRAIL_FRAG } from "./shaders/scene";
 import { RAIN_FRAG, RAIN_VERT, SNOW_FRAG, SNOW_VERT } from "./shaders/particles";
+import { Shooting } from "./shooting";
 import { MADE } from "./world/bitmap";
 
 const DIR = "/scene/";
@@ -65,6 +66,7 @@ export class LivingScene {
   private pointerOn = 0;
   private readonly was = new THREE.Vector2(0.5, 0.5);
   private stir = 0;
+  private readonly star = new Shooting();
   private flashIn = 4;
   private flashT = -1;
   private calm: boolean;
@@ -106,7 +108,7 @@ export class LivingScene {
       ...shared,
       uMixed: { value: this.mixRT.texture }, uFogMap: { value: this.fogRT.texture }, uMoon: { value: null }, uBolt: { value: this.boltTex },
       uShift: { value: new THREE.Vector2() }, uMoonAt: { value: new THREE.Vector3(0.7346, 0.5114, 0.0165) },
-      uDusk: { value: 0 }, uLights: { value: 0 }, uCloud: { value: 0 }, uStars: { value: 0 }, uMoonOn: { value: 0 }, uFogTone: { value: 0 }, uHaze: { value: 0 },
+      uDusk: { value: 0 }, uLights: { value: 0 }, uCloud: { value: 0 }, uStars: { value: 0 }, uStar: { value: new THREE.Vector4(0, 0, 1, 0) }, uStarRun: { value: new THREE.Vector2(-1, 0) }, uMoonOn: { value: 0 }, uFogTone: { value: 0 }, uHaze: { value: 0 },
       uFlash: { value: 0 }, uBoltAt: { value: new THREE.Vector2(0.1, 0.3) }, uBoltOn: { value: 0 }, uDim: { value: 0 }, uPick: { value: 0 }, uOne: { value: 18 }, uSharp: { value: 0 }, uTower: { value: null }, uNumbers: { value: null }, uFloors: { value: new THREE.Vector2(16, 20) }, uTrail: { value: null }, uStir: { value: 0 }, uCalm: { value: calm ? 0 : 1 }, uGrain: { value: 0.022 },
     });
 
@@ -119,7 +121,7 @@ export class LivingScene {
 
     // drops and flakes: only random seeds, all movement happens on the graphics card
     const seeds = (n: number) => Float32Array.from({ length: n * 4 }, () => Math.random());
-    const drops = small ? 2600 : 6500;
+    const drops = small ? 2600 : 4400;
     const rg = new THREE.InstancedBufferGeometry();
     rg.index = this.quad.index;
     rg.setAttribute("position", this.quad.attributes.position);
@@ -127,13 +129,16 @@ export class LivingScene {
     rg.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seeds(drops), 4));
     rg.instanceCount = drops;
     const drawn: THREE.ShaderMaterialParameters = { transparent: true, blending: THREE.NormalBlending };
-    this.rainMat = mat(RAIN_FRAG, { ...shared, uAmount: { value: 0 }, uTint: { value: new THREE.Color() } }, { ...drawn, side: THREE.DoubleSide, vertexShader: RAIN_VERT });
+    // the light behind every drop comes from the picture itself, after dark and in a flash too
+    const { uMixed, uDusk, uFlash } = this.mainMat.uniforms;
+    const falls = { uMixed, uDusk, uFlash };
+    this.rainMat = mat(RAIN_FRAG, { ...shared, ...falls, uAmount: { value: 0 } }, { ...drawn, side: THREE.DoubleSide, vertexShader: RAIN_VERT });
     this.rain = new THREE.Mesh(rg, this.rainMat);
-    const flakes = small ? 2600 : 7000;
+    const flakes = small ? 4400 : 7000;
     const sg = new THREE.BufferGeometry();
     sg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(flakes * 3), 3));
     sg.setAttribute("aSeed", new THREE.BufferAttribute(seeds(flakes), 4));
-    this.snowMat = mat(SNOW_FRAG, { ...shared, uAmount: { value: 0 }, uTint: { value: new THREE.Color() } }, { ...drawn, vertexShader: SNOW_VERT });
+    this.snowMat = mat(SNOW_FRAG, { ...shared, ...falls, uAmount: { value: 0 } }, { ...drawn, vertexShader: SNOW_VERT });
     this.snow = new THREE.Points(sg, this.snowMat);
     for (const o of [this.rain, this.snow]) {
       o.frustumCulled = false;
@@ -384,6 +389,29 @@ export class LivingScene {
     }
   }
 
+  /** a shooting star needs a place in the part of the sky that this screen shows, away from the moon */
+  private shoot(dt: number) {
+    const u = this.mainMat.uniforms;
+    if (this.star.tick(dt, this.calm ? 0 : this.now.stars)) {
+      const v = this.view;
+      const wide = this.w > this.h;
+      const moon = u.uMoonAt.value as THREE.Vector3;
+      const s = u.uStar.value as THREE.Vector4;
+      for (let i = 0; i < 12; i++) {
+        const right = Math.random() < 0.5 ? 1 : -1;
+        const long = v.z * (wide ? 0.44 + Math.random() * 0.14 : 0.9);
+        const fall = (wide ? 0.2 + Math.random() * 0.2 : 0.35 + Math.random() * 0.25) * long;
+        const edge = 0.03 + Math.random() * (wide ? 0.2 : 0.06);
+        s.set(v.x + v.z * (right > 0 ? edge : 1 - edge), v.y + v.w * (0.99 - Math.random() * 0.1), right * long, -fall);
+        // how far the moon is from this line, in picture widths
+        const l = Math.hypot(s.z, s.w);
+        const off = Math.abs((moon.x - s.x) * (-s.w / l) + ((moon.y - s.y) * 9 * (s.z / l)) / 16);
+        if (off > 0.05) break;
+      }
+    }
+    u.uStarRun.value.set(this.star.run, this.now.stars);
+  }
+
   frame(dt: number) {
     if (!this.started || this.disposed) return;
     this.adapt(dt);
@@ -417,6 +445,7 @@ export class LivingScene {
     u.uCloud.value = n.clouds;
     u.uStars.value = n.stars;
     u.uMoonOn.value = u.uMoon.value ? n.moon : 0;
+    this.shoot(step);
     u.uFogTone.value = n.fogTone;
     u.uHaze.value = n.haze;
     u.uDim.value = n.dim;
@@ -448,10 +477,6 @@ export class LivingScene {
     this.snow.visible = n.snow > 0.01;
     this.rainMat.uniforms.uAmount.value = Math.min(1, n.rain);
     this.snowMat.uniforms.uAmount.value = Math.min(1, n.snow);
-    const d = 1 - n.dusk * 0.72;
-    const fl = 1 + u.uFlash.value * 1.4;
-    (this.rainMat.uniforms.uTint.value as THREE.Color).setRGB(0.62 * d * fl, 0.67 * d * fl, 0.74 * d * fl);
-    (this.snowMat.uniforms.uTint.value as THREE.Color).setRGB(0.93 * d, 0.96 * d, 1.0 * Math.min(1, d * 1.1));
 
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.stage, this.cam);
@@ -459,6 +484,7 @@ export class LivingScene {
 
   dispose() {
     this.disposed = true;
+    this.star.dispose();
     this.renderer.domElement.removeEventListener("webglcontextlost", this.lost);
     for (const t of [...this.pictures.values(), ...this.towers.values()]) t?.dispose();
     this.towerRT?.dispose();

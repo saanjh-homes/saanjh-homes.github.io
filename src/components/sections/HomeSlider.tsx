@@ -2,7 +2,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { groupOf } from "@/data/floors";
-import { HOMES, showFloor } from "@/data/homes";
+import { HOMES, factsOf, showFloor } from "@/data/homes";
 import { ROOMS, planSpot, roomPicture } from "@/data/rooms";
 import { ScrollTrigger, gsap, prefersReduced, useGSAP } from "@/lib/gsap";
 import { placeScroll, waitAt } from "@/lib/scroll";
@@ -13,12 +13,6 @@ import { Swatches } from "@/components/ui/Swatches";
 
 const LAST = HOMES.length - 1;
 const TAGS = ROOMS.filter((r) => ["great-room", "dining-room", "master-bedroom", "library", "cinema", "terrace"].includes(r.id));
-const FACTS = [
-  ["Inside", "About 660 m² (7,100 sq ft). The top five floors are smaller"],
-  ["Terrace", "About 280 m² (3,000 sq ft), on all sides"],
-  ["Bedrooms", "Four suites, each with its own bathroom"],
-  ["Lake side", "Great room, dining room and master suite"],
-];
 const N = HOMES.length;
 /** how much scroll belongs to one home, in screen heights */
 const EACH = () => (window.innerWidth < 760 ? 0.34 : 0.4);
@@ -217,7 +211,7 @@ export function HomeSlider() {
 
   return (
     <section ref={root} id="plan" aria-label="The eight homes, cut open" className="shell relative overflow-clip pb-20 pt-20 md:pb-24 md:pt-24">
-      <div ref={held} data-stops={HOMES.map((_, i) => (i ? (i + 0.4) / N : 0)).join(" ")} className="relative grid gap-y-6 lg:min-h-[min(46rem,calc(100svh-8rem))] lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)_auto] lg:items-stretch lg:gap-x-6">
+      <div ref={held} data-stops={HOMES.map((_, i) => (i ? (i + 0.4) / N : 0)).join(" ")} className="relative grid gap-y-6 max-md:gap-y-4 lg:min-h-[min(54rem,calc(100svh-5rem))] lg:grid-rows-[auto_1fr_auto] lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)_auto] lg:items-stretch lg:gap-x-6">
         <div className="relative z-10 lg:col-start-1 lg:row-start-1">
           <RevealText as="h2" className="t-xl">One home, the whole floor</RevealText>
           <RevealText className="lead mt-4">Every floor has the same generous plan, and every five floors have their own interior. Take the lift through all eight.</RevealText>
@@ -227,16 +221,16 @@ export function HomeSlider() {
           <div>
             <Words as="h3" text={home.title} className="t-lg text-lamp" />
             <p className="mt-1.5 text-[15px] text-mist">Floors {home.from} to {home.to}</p>
-            <Words text={home.lead} className="mt-3 min-h-[2lh] max-w-[36ch] lg:min-h-[3lh]" delay={0.12} />
+            <Words text={home.lead} className="mt-3 min-h-[2lh] max-w-[36ch] lg:min-h-[3lh] low:hidden" delay={0.12} />
           </div>
-          <Swatches key={home.key} items={home.materials} className="swap max-w-[21rem]" />
+          <Swatches key={home.key} items={home.materials} className="swap max-w-[21rem] low:hidden" />
           <div className="mt-1 flex flex-wrap items-center gap-x-6 gap-y-2">
             <PageLink href={homeLink(undefined, stands)} className="cta">Walk through it</PageLink>
             <PageLink href={`/homes/${home.key}`} className="link">See all rooms</PageLink>
           </div>
         </div>
 
-        <div ref={stage} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} className="relative -mx-[clamp(1.25rem,5vw,4.5rem)] flex h-[78vw] cursor-grab touch-pan-y select-none items-center justify-center overflow-clip [mask-image:linear-gradient(transparent,#000_22%,#000_80%,transparent)] active:cursor-grabbing max-lg:order-2 md:h-[66vw] lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:-mb-6 lg:-mt-10 lg:ml-[17rem] lg:h-auto xl:ml-[18rem]">
+        <div ref={stage} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} className="relative -mx-[clamp(1.25rem,5vw,4.5rem)] flex h-[62vw] cursor-grab touch-pan-y select-none items-center justify-center overflow-clip [mask-image:linear-gradient(transparent,#000_22%,#000_80%,transparent)] active:cursor-grabbing max-lg:order-2 md:h-[66vw] lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:-mb-6 lg:-mt-10 lg:ml-[17rem] lg:h-auto xl:ml-[18rem]">
           <div className="relative aspect-[16/9] w-[112%] shrink-0 md:w-[96%] lg:w-full">
             {HOMES.map((h, i) => (
               <div key={h.key} className="deck absolute inset-0" style={{ zIndex: i, visibility: i === at ? "visible" : "hidden" }}>
@@ -254,7 +248,7 @@ export function HomeSlider() {
         </div>
 
         {/* the panel of the lift: standing on wide screens, lying on small ones */}
-        <div role="group" aria-label="Choose a home" onKeyDown={key} className="relative z-20 max-lg:order-2 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:items-center lg:justify-center">
+        <div role="group" aria-label="Choose a home" onKeyDown={key} className="relative z-20 max-md:mr-7 max-lg:order-2 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:items-center lg:justify-center">
           <div className="glass flex items-center gap-2 rounded-full p-1.5 lg:flex-col lg:rounded-[26px] lg:p-2">
             <button type="button" className="step shrink-0 max-lg:order-3" aria-label="One home up" disabled={at === LAST} onClick={() => go(at + 1)}>{arrow("m4.5 12.5 5.5-5.5 5.5 5.5")}</button>
             <p aria-hidden="true" className="hidden min-w-[3ch] text-center font-display text-[26px] leading-none text-lamp lg:block"><span className="lift-sign" {...Object.fromEntries(HOMES.map((h, i) => [`data-${i}`, showFloor(h)]))}>{showFloor(home)}</span></p>
@@ -273,16 +267,20 @@ export function HomeSlider() {
             <button type="button" className="step shrink-0 max-lg:order-first" aria-label="One home down" disabled={at === 0} onClick={() => go(at - 1)}>{arrow("m4.5 7.5 5.5 5.5 5.5-5.5")}</button>
           </div>
         </div>
-      </div>
 
-      <dl className="mt-12 grid gap-x-10 sm:grid-cols-2 lg:grid-cols-4">
-        {FACTS.map(([k, v]) => (
-          <div key={k} className="border-t border-line py-5">
-            <dt className="t-md font-display">{k}</dt>
-            <dd className="mt-1 max-w-[26ch] text-[15px] text-mist">{v}</dd>
-          </div>
-        ))}
-      </dl>
+        {/* the facts stay on the screen while the lift goes through the homes (Jay, 31 December 2026), and change with them */}
+        <dl className="relative z-10 grid grid-cols-2 gap-x-6 border-t border-line max-lg:order-4 md:grid-cols-4 lg:col-span-3 lg:col-start-1 lg:row-start-3 lg:gap-x-10">
+          {factsOf(home).map((f) => (
+            <div key={f.name} className="pt-3 md:pt-4">
+              <dt className="text-[13px] text-mist md:text-[14px]">{f.name}</dt>
+              <dd key={f.value + f.note} className="swap">
+                <span className="block font-display text-[19px] leading-snug md:text-[22px]">{f.value}</span>
+                <span className="block text-[13px] leading-snug text-mist md:text-[14px]">{f.note}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </section>
   );
 }

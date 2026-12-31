@@ -5,6 +5,7 @@ import { WayLine } from "./WayLine";
 import { Words } from "@/components/ui/Reveal";
 import { Rising } from "@/components/ui/Rising";
 import { ICONS, MODES, Segments } from "@/components/ui/Segments";
+import { DOOR, StepInside } from "@/components/ui/StepInside";
 import { SkyControl } from "@/components/world/SkyControl";
 import { useWorld, type World } from "@/components/world/useWorld";
 import { floorNote, homeLead, homeOf } from "@/data/floors";
@@ -57,6 +58,9 @@ export function Home3D() {
   const seenAt = useRef({ x: 1e9, y: 0 });
   const busy = useRef(false);
   const asked = useQuery("room");
+  /** from the opened floor on the homepage he has already said "Step inside" */
+  const goesIn = useQuery("inside");
+  const middle = useRef<HTMLDivElement>(null);
   const askedFloor = Number(useQuery("floor") ?? 0);
   const { view, stop, ready, moving, flying, panel, floor } = tour.use((s) => s);
   const now = placeText(stop, floor);
@@ -229,7 +233,7 @@ export function Home3D() {
     busy.current = true;
     lock(true);
     address(null);
-    const p = { ...w.world.pose, frame: null };
+    const p = { ...w.world.pose };
     tour.set({ view: "above", flying: true });
     const c = (crane.current = { v: 1, speed: 0 });
     gsap.to(c, {
@@ -264,6 +268,16 @@ export function Home3D() {
     w.rig.walkTo(q);
     w.rig.setMode("walk");
   }, [live, scrollTo]);
+  // who came with "Step inside" does not stop above the home: as soon as it stands there, the way down begins
+  const went = useRef(false);
+  useEffect(() => {
+    if (!goesIn || went.current || !risen || !ready || moving) return;
+    const id = window.setTimeout(() => {
+      went.current = true;
+      walk();
+    }, 500);
+    return () => window.clearTimeout(id);
+  }, [goesIn, risen, ready, moving, walk]);
   /** another room of the walk, picked on the line */
   const leap = (s: Stop) => {
     const w = live.current;
@@ -322,6 +336,8 @@ export function Home3D() {
     if (!el) return;
     // names over the opened floor, never over the loader
     const on = risen && !s.moving && s.view === "above" && !s.flying ? Math.max(0, 1 - crane.current.v * 5) : 0;
+    const way = middle.current;
+    if (way) way.style.opacity = on > 0 && progress.current < 0.0004 ? "" : "0";
     const box = tags.current;
     if (box) {
       box.style.opacity = String(on);
@@ -454,6 +470,10 @@ export function Home3D() {
           </button>
         ))}
       </div>
+
+      <StepInside on={risen && !moving && above && !flying && !goesIn} box={middle}>
+        <button type="button" onClick={walk} className="cta cta-big pointer-events-auto">{DOOR}Step inside</button>
+      </StepInside>
 
       <div className={`transition-opacity duration-1000 ${risen ? "opacity-100" : "pointer-events-none opacity-0"}`} inert={!risen}>
         {/* always in reach: the rooms, and the way out of the walk */}

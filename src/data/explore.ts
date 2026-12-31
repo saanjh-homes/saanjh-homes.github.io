@@ -5,7 +5,7 @@ export type PlaceKey = "step-garden" | "gym" | "parking";
 export type Explore = { key: PlaceKey; name: string; line: string; image: string; alt: string };
 export const EXPLORE: Explore[] = [
   { key: "step-garden", name: "Step garden", line: "Thirty-six steps through the flowers", image: "/img/places/step-garden-flowers", alt: "Bands of pink and coral flowers lie along a pale stone stair, behind them the lit tower in the evening" },
-  { key: "gym", name: "Gym", line: "Glass, walnut and the garden", image: "/img/places/gym-run", alt: "Three curved running machines with belts of walnut stand in the sun at the glass" },
+  { key: "gym", name: "Gym", line: "Cardio, weights and the garden", image: "/img/places/gym-run", alt: "Treadmills, cross trainers and bikes with lit screens stand in the sun at the glass" },
   { key: "parking", name: "Parking", line: "Three levels under the garden", image: "/img/places/parking-drive", alt: "A wide lane of pale stone under two flowing lines of light, with cars on both sides" },
 ];
 export const placeLink = (k: PlaceKey) => `/${k}`;
@@ -23,16 +23,17 @@ export const GARDEN_STOPS: Stop[] = [
 ];
 
 export const GYM: Stop[] = [
-  { id: "hall", name: "The gym", title: "A gym in the garden", text: "Glass from one end to the other, and behind it the lawn and the trees. Open day and night for the forty homes.", image: "/img/places/gym-hall", alt: "A long room with a dark timber ceiling and lines of light, machines in walnut and bronze stand along the glass to the garden" },
-  { id: "run", name: "Run", title: "Run towards the trees", text: "The belts turn with your own steps, without a motor. All you hear is the wood under your feet.", image: "/img/places/gym-run", alt: "Three curved running machines with belts of walnut stand in the sun at the glass" },
-  { id: "strength", name: "Strength", title: "Walnut, leather and iron", text: "Thirty weights on their shelves, two benches, a cable station, and a wall of mirrors behind them.", image: "/img/places/gym-strength", alt: "Weights on walnut shelves in front of a mirror wall, with leather benches" },
+  { id: "hall", name: "Hall", title: "A gym in the garden", text: "Glass from one end to the other, and behind it the lawn and the trees. Open day and night for the forty homes.", image: "/img/places/gym-hall", alt: "A long room with a dark timber ceiling and lines of light, cardio machines stand along the glass to the garden, lockers at the far wall" },
+  { id: "run", name: "Run", title: "Run towards the trees", text: "Treadmills, cross trainers, bikes and rowing machines, each with a wide screen and a route of its own.", image: "/img/places/gym-run", alt: "Treadmills, cross trainers and bikes with lit screens stand in the sun at the glass" },
+  { id: "lockers", name: "Lockers", title: "Come as you are", text: "Sixteen lockers, fresh towels in the light, and a leather seat to tie your shoes.", image: "/img/places/gym-lockers", alt: "A wall of dark lockers with bronze edges, in the middle a leather seat below lit shelves with towels" },
+  { id: "strength", name: "Strength", title: "Steel, leather and iron", text: "Thirty weights on their shelves, two benches, a cable station, and a wall of mirrors behind them.", image: "/img/places/gym-strength", alt: "Weights on steel shelves in front of a mirror wall, with leather benches" },
   { id: "balance", name: "Balance", title: "Room to stretch", text: "Oak under your feet and a ring of light on the moss green wall. While you breathe, the day ends outside.", image: "/img/places/gym-balance", alt: "Two mats on an oak floor in front of a moss green wall with a ring of light" },
   { id: "garden", name: "Garden", title: "And then, the evening", text: "Only the glass stands between you and the garden. The steps full of flowers begin a short walk from here.", image: "/img/places/gym-garden", alt: "The garden in the last light, seen through the glass of the gym" },
 ];
 
 /** 40 places on each of three levels. The number is a draft until the client confirms it */
 export const PARKING: Stop[] = [
-  { id: "levels", name: "Levels", title: "Three levels under the garden", text: "One hundred and twenty places, three for every home. You arrive at the fountain, and your car goes on without you.", image: "/img/places/parking-cut", alt: "The parking cut open: three lit levels with cars, one above the other, under the garden" },
+  { id: "levels", name: "Levels", title: "Three levels under the garden", text: "One hundred and twenty places, three for every home. You arrive at the fountain, and your car goes on without you.", image: "/img/places/parking-cut", alt: "The parking cut open: three lit levels with cars, one above the other, with edges of bronze on a dark ground" },
   { id: "sand", name: "Sand", title: "Sand, the first level", text: "Every level has its own colour, so nobody has to remember a number. Two lines of light show the way round.", image: "/img/places/parking-drive", alt: "A wide lane of pale stone under two flowing lines of light, with cars on both sides" },
   { id: "lift", name: "Car lift", title: "The car takes the lift", text: "Two glass lifts carry the cars between the levels. Stay in your seat, or ride down beside it.", image: "/img/places/parking-lift", alt: "A green car stands in a lift of glass and bronze" },
   { id: "moss", name: "Moss", title: "Moss, where the cars charge", text: "There is a charger at every place. Green light means the car is charging, warm light means the place is free.", image: "/img/places/parking-charge", alt: "Chargers on a ribbed wall, each with one line of light, and cars in front of them" },

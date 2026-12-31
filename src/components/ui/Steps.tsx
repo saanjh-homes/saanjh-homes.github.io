@@ -27,7 +27,7 @@ export function Steps({ items, now, progress, onPick, label, className = "" }: {
     { scope: root },
   );
   return (
-    <div ref={root} role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }} className={`grid gap-2.5 md:gap-5 ${className}`}>
+    <div ref={root} role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${items.length}, minmax(min-content, 1fr))` }} className={`grid gap-2.5 md:gap-5 ${className}`}>
       {items.map((s, i) => (
         <button key={s.id} type="button" aria-pressed={s.id === now} onClick={() => onPick(i)} className={`group min-h-12 text-left text-[14px] font-semibold transition-colors duration-500 md:text-[15px] ${s.id === now ? "text-stone" : "text-stone/75 hover:text-stone"}`}>
           <span aria-hidden="true" className="relative block h-0.5 overflow-hidden rounded-full bg-stone/30 transition-colors duration-500 group-hover:bg-stone/55">

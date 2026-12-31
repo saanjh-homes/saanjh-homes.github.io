@@ -65,7 +65,7 @@ export function WalkHome() {
   const lit = useRef("");
   const stayed = useRef(0);
 
-  // while the visitor was elsewhere the light may have been changed for a flight: it is set again when he comes back
+  // while the visitor was elsewhere the light may have been changed for an opened floor: it is set again when he comes back
   useEffect(() => journey.subscribe(() => void (journey.get().scene !== "walk" && (lit.current = ""))), []);
 
   useTick("walk", (w, dt) => {
@@ -84,7 +84,6 @@ export function WalkHome() {
     waitAt("walk", there ? share() + (1 - share()) * (rig.calm ? 1 : stayed.current / STAY) : rig.leash * share());
     const back = rig.settle();
     if (back !== null) placeScroll("walk", back * share());
-    world.dash = 0;
     world.air = Math.min(1, Math.max(0, (rig.progress - 0.86) / 0.1));
     // time of day: the visitor's own light first, then the evening
     const auto = tour.get().light === "auto";

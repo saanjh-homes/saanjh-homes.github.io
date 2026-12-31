@@ -165,7 +165,7 @@ export class Rig {
     }
     this.mode = "above";
   }
-  /** a place the caller works out itself, for flights outside */
+  /** a place the caller works out itself: the opened floor on the homepage */
   hold(p: Pose) {
     this.flight = null;
     this.mode = "free";
@@ -332,7 +332,6 @@ export class Rig {
     p.yaw = v.yaw - this.lean.x * 16;
     p.pitch = v.pitch - this.lean.y * 7;
     p.fov = v.fov;
-    p.frame = this.mode === "free" ? this.to.frame : null;
     return Math.abs(p.x - before.x) + Math.abs(p.y - before.y) + Math.abs(v.yaw - before.yaw) * 0.02 + Math.abs(v.pitch - before.pitch) * 0.02 + Math.abs(v.fov - before.fov) * 0.02 + Math.abs(this.lean.x - this.leanTo.x * lean) * 0.05 + Math.abs(this.lean.y - this.leanTo.y * lean) * 0.05 > 0.0006;
   }
 }

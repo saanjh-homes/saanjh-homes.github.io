@@ -7,6 +7,8 @@ export interface Stage {
   ready: boolean;
   /** width of the screen divided by its height */
   readonly aspect: number;
+  /** 1 = this place is outside, in front of a hall that is cut open, 0 = inside. Not there: always inside */
+  outside?(p: Spot): number;
   /** degrees the head may turn to the sides and up or down. Not there: free */
   readonly reach?: [number, number];
   /** 0 to 1, how far the way is loaded. Not there: all of it */

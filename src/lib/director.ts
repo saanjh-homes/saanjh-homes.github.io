@@ -1,5 +1,4 @@
 "use client";
-import { journey } from "./journey";
 import { createStore } from "./store";
 import { clock, sunTimes } from "./sun";
 import { browserReport } from "./openMeteo";
@@ -160,8 +159,7 @@ class Director {
     } else {
       this.hour = this.day.set + 0.1;
       m = moodFor(this.hour, this.day, { kind: "clear", wind: 10, clouds: 0, power: 0 });
-      // during the flight to a floor the whole view is lit again
-      m.dim = journey.get().floor ? 0 : 1 - this.leave;
+      m.dim = 1 - this.leave;
       m.pick = 1;
       // a step closer to the tower, so that single floors are easy to point at
       m.zoom = 1 + 0.17 * (1 - this.leave * 0.4);

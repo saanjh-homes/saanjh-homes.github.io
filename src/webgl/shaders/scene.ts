@@ -1,4 +1,5 @@
 import { CAMERA, NOISE } from "./common";
+import { SHOOTING } from "../shooting";
 
 /** Adds one picture to the light mix. Drawn once for every look that is partly visible. */
 export const MIX_FRAG = /* glsl */ `
@@ -49,10 +50,12 @@ precision highp float;
 uniform sampler2D uMixed, uMapsA, uMapsB, uFogMap, uMoon, uBolt, uTrail;
 uniform vec4 uView; uniform vec2 uRes, uShift; uniform vec3 uMoonAt; // z = half the width of the moon
 uniform float uTime, uWind, uDusk, uLights, uCloud, uStars, uMoonOn, uFogTone, uHaze, uFlash, uDim, uPick, uOne, uCalm, uGrain, uStir;
+uniform vec4 uStar; uniform vec2 uStarRun; // where the shooting star begins, its way (upright measure), how far it is, how clear the night
 uniform vec2 uFloors, uBoltAt; uniform float uBoltOn, uSharp; uniform sampler2D uTower, uNumbers;
 varying vec2 vUv;
 ${CAMERA}
 ${NOISE}
+${SHOOTING}
 /* the sharpness level is worked out by hand: inside branches the graphics card cannot do it, which gives dotted edges */
 float fine() { return max(0., log2(float(textureSize(uMixed, 0).x) * uView.z / uRes.x)); }
 /* the tower comes from a picture of its own, three times finer than the rest: its place in the homepage picture is left, bottom, right, top. Numbers as in website-tools/tower_hd.py */
@@ -143,6 +146,10 @@ void main() {
       float st = smoothstep(px, px * .15, length(f - o * .8)) * step(.42, h) * (.10 + 1.6 * m) * tw * smoothstep(.10, .42, el);
       float away = smoothstep(.035, .20, distance(q * vec2(1., 1. / ASPECT), uMoonAt.xy * vec2(1., 1. / ASPECT)));
       c += st * uStars * mix(1., away, uMoonOn) * (h > .82 ? vec3(1., .86, .72) : vec3(.86, .93, 1.));
+    }
+    if (uStarRun.x >= 0.) {
+      vec2 d = (q - uStar.xy) * vec2(1., 1. / ASPECT); float l = length(uStar.zw), pt = uRes.x / uView.z * min(1., 1500. / uRes.x + .25); vec2 n = uStar.zw / l; float a = dot(d, n);
+      c += shooting(a / l, dot(d, vec2(-n.y, n.x)) * pt, (a - uStarRun.x * l) * pt, uStarRun.x) * uStarRun.y;
     }
     // the full moon. The light round it falls off without an edge, and thin clouds pass through it
     if (uMoonOn > .01) {

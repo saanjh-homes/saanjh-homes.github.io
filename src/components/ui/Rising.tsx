@@ -34,7 +34,11 @@ type Props = {
   /** how much has loaded, 0 to 1 */
   progress: () => number;
   /** everything is there */
-  done: boolean;
+  done: boolean | (() => boolean);
+  /** faster than usual, for somebody who has seen it before */
+  pace?: number;
+  /** the floor that is drawn at the moment */
+  onFloor?: (floor: number) => void;
   /** this floor is drawn in lamp light, and the way inside leads through it */
   floor?: number;
   /** the tower stands and the view behind it may come in */
@@ -43,12 +47,12 @@ type Props = {
 };
 
 /** The loader: the outlines of the forty floors draw themselves from the ground up while the files arrive. */
-export function Rising({ at, progress, done, floor = 40, onRisen, className = "" }: Props) {
+export function Rising({ at, progress, done, floor = 40, pace = 1, onFloor, onRisen, className = "" }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [gone, setGone] = useState(false);
-  const now = useRef({ progress, done, floor, onRisen });
+  const now = useRef({ progress, done, floor, pace, onFloor, onRisen });
   useEffect(() => {
-    now.current = { progress, done, floor, onRisen };
+    now.current = { progress, done, floor, pace, onFloor, onRisen };
   });
   useEffect(() => {
     const el = canvas.current;
@@ -64,7 +68,8 @@ export function Rising({ at, progress, done, floor = 40, onRisen, className = ""
     io.observe(el);
     const draw = (_t: number, ms: number) => {
       const dt = Math.min(0.05, ms / 1000);
-      const { progress: part, done: all, floor: lit, onRisen: risen } = now.current;
+      const { progress: part, done: there, floor: lit, onRisen: risen, onFloor: tell } = now.current;
+      const all = typeof there === "function" ? there() : there;
       if (!seen) {
         // off the screen: no work, and nothing left to show once everything is there
         if (!all) return;
@@ -74,13 +79,14 @@ export function Rising({ at, progress, done, floor = 40, onRisen, className = ""
       }
       // never faster than the eye likes, never quite still while something is loading
       const goal = all ? FULL : Math.min(FULL * 0.94, part() * FULL + 5);
-      const speed = all ? 30 : level < goal ? 21 : 1.1;
+      const speed = (all ? 30 : level < goal ? 21 : 1.1) * now.current.pace;
       level = Math.min(all ? FULL : FULL * 0.96, level + speed * dt);
       if (all && level >= FULL) {
         if (!told) risen?.();
         told = true;
         leave = Math.min(1, leave + dt / (still ? 0.3 : at === "scene" ? 1.1 : 1.35));
       }
+      tell?.(Math.max(1, Math.min(40, Math.round((level / FULL) * 40))));
       const [w, h] = [el.clientWidth, el.clientHeight];
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {

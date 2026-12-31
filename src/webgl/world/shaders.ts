@@ -1,3 +1,5 @@
+import { SHOOTING } from "../shooting";
+
 /** Pale chairs by a window and stone in the low sun get more light than white can show, and would glow like lamps: above `a` the light grows ever more slowly, up to a + b. */
 const CALM_PARS = /* glsl */ `
 vec3 calm(vec3 c, float a, float b) { float l = dot(c, vec3(.3, .55, .15)), x = max(l - a, 0.); return x > 0. ? c * (a + b * (1. - exp(-x / b))) / l : c; }
@@ -293,8 +295,9 @@ export const VIEW_VERT = /* glsl */ `
 out vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }`;
 export const VIEW_FRAG = /* glsl */ `
 precision highp float; in vec3 vD;
-uniform sampler2D tLakeA, tLakeB, tTownA, tTownB; uniform float uMix, uGainA, uGainB, uTime, uShimmer, uStars; uniform vec2 uLat; uniform vec3 uDir, uSunCol; uniform sampler2D tRidge;
+uniform sampler2D tLakeA, tLakeB, tTownA, tTownB; uniform float uMix, uGainA, uGainB, uTime, uShimmer, uStars; uniform vec2 uLat, uStarRun; uniform vec3 uDir, uSunCol, uStarA, uStarB; uniform sampler2D tRidge;
 ${SKY_PARS}
+${SHOOTING}
 const float PI = 3.14159265;
 float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -333,6 +336,12 @@ void main() {
   // the full moon outshines the stars round it (its place in the picture lake-night)
   float shy = smoothstep(.9990, .972, dot(d, vec3(.7041, .2890, -.6486)));
   if (uStars > .01 && lat > .0) { vec2 s = vec2(az * 60. * cos(lat), lat * 60.), i = floor(s); float r = h(i); vec2 o = vec2(h(i + 3.1), h(i + 7.7)) * .7 + .15; float k = smoothstep(.09 * r, 0., length(fract(s) - o)) * step(.80, r); c += vec3(.8, .88, 1.) * k * (.6 + .4 * sin(uTime * (1. + r * 2.) + r * 40.)) * uStars * shy * sky * (1. - uClouds) * smoothstep(.02, .25, lat); }
+  // a shooting star: its way is a straight line between two places in the sky
+  float dot1 = length(fwidth(d)) * .7;
+  if (uStarRun.x >= 0. && lat > 0.) {
+    float l = acos(clamp(dot(uStarA, uStarB), -1., 1.)); vec3 n = normalize(cross(uStarA, uStarB)), t = cross(n, uStarA); float off = asin(clamp(dot(d, n), -1., 1.)), al = atan(dot(d, t), dot(d, uStarA));
+    c += shooting(al / l, off / dot1, (al - uStarRun.x * l) / dot1, uStarRun.x) * uStarRun.y * sky * (1. - uClouds);
+  }
   if (uClouds > .002 || uMist > .002) {
     vec3 mist = uOver * (.94 + .3 * uFlash), over = mix(cover(d, uTime), mist, clamp(uMist * 1.05 - .1, 0., 1.) * smoothstep(.55, .02, lat));
     // no moon and no sun, so no bright way of light on the water

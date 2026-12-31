@@ -35,6 +35,11 @@ It works on phone, tablet and computer. Without 3D graphics, or with "reduce mot
 - At night the moon is always full, on the homepage, behind the homes and on the still pictures of the tower.
 - Gym and parking get everything ready before the walk begins, and the step garden loads its pictures one after the other, so the walks run without stops.
 - The small tower that followed the mouse is gone.
+- The homepage opens with a loader: the forty floors draw themselves, then the menu and the words come. It takes two to three seconds and never waits longer than about nine.
+- A floor opens through its own line in the drawing of the tower, in place of the flight. "Step inside" stands in the middle of the building.
+- The rooms of each home stand one after the other over the whole screen and open like sliding doors.
+- The gym is new: treadmills, cross trainers, bikes and rowing machines with screens, lockers, weights on steel shelves.
+- The step garden has three calculated pictures between each two, so the walk is smoother.
 
 **30 December 2026**
 - The walk up the step garden has all its pictures, wide ones and upright ones for phones.
@@ -42,7 +47,6 @@ It works on phone, tablet and computer. Without 3D graphics, or with "reduce mot
 - The way back from a home, the gym, the parking or the step garden always leads to "Choose a floor", on the floor you have seen.
 - The walk at the end of the homepage always shows the rooms with their ceiling.
 - Old links to `/cars` lead to the parking, also on GitHub Pages.
-- The flight to a floor runs without a stop. Until the first one is ready, a small bar in "Choose a floor" shows how far it is.
 - The menu bar has no ground of its own over the tower, the park and the walks, so the top of the building can be seen.
 - Cleaner edges of leaves and flowers in the step garden.
 - An FPS meter for tests, only with `?fps` in the address.
@@ -147,9 +151,9 @@ src/lib/journey.ts   which section of the homepage uses the 3D layer now
 src/webgl/tower      the 3D tower drawn from code
 src/webgl            the living view, with its shaders
 src/webgl/places     the walks through parking, gym and step garden
-src/webgl/world      the 3D home, the flights
+src/webgl/world      the 3D home, the opened floor
 public/scene         one picture for each light, two data maps, the full moon
-public/world         the 3D home: rooms (GLB), light, materials, views, places, flight pictures
+public/world         the 3D home: rooms (GLB), light, materials, views, places
 public/models        the five cars (GLB) and their ground shadows
 public/img           room, floor and car pictures as AVIF in four widths, `img/grounds` the four slides of the park, `img/model` pictures that stand in until a 3D model has loaded
 public/video         the garden film (wide and upright, no sound)
@@ -177,7 +181,7 @@ The tower is not a flat photo. Every light and weather was rendered in Blender f
 - Screens with more points than the picture (2K and larger) get the tower as a second picture, three times finer (`public/scene/tower-<look>.webp`). It loads last and fades in. `SHARP` in `LivingScene.ts` names the lights that have one.
 - Without 3D graphics the site shows the finished pictures. With "reduce motion" or "Calm view" nothing falls or flashes.
 
-If the Blender camera of the homepage changes, `shaders/common.ts`, `webgl/camera.ts`, `webgl/world/pictures.ts`, `webgl/world/flight.ts` and the pictures in `public/scene` and `public/world/flight` must change together (`v3/website-tools/bake_site.py`, `tower_hd.py`).
+If the Blender camera of the homepage changes, `shaders/common.ts`, `webgl/camera.ts` and the pictures in `public/scene` must change together (`v3/website-tools/bake_site.py`, `tower_hd.py`).
 
 </details>
 
@@ -187,22 +191,22 @@ If the Blender camera of the homepage changes, `shaders/common.ts`, `webgl/camer
 The homes are real 3D models, not a set of pictures. You can stand anywhere in them. There are eight interiors, one for each group of five floors: Garden (1 to 5), Timber (6 to 10), Wave (11 to 15), Pool (16 to 20, the home of floor 18), Stone (21 to 25), Horizon (26 to 30), Sky (31 to 35) and Crown (36 to 40). Walls, doors and glass are the same, everything inside is different.
 
 - **Light.** Five lights were calculated in Blender for every wall, floor and piece of furniture: morning sun, afternoon sun, evening sun, open sky, lamps. The browser mixes them, so every hour of the day has real shadows and real reflected light. `src/webgl/world/light.ts` holds the strength of each light for each hour.
-- **Moving.** `rig.ts` is the head of the visitor. Only one way of moving is active at a time: the scroll, the mouse, a flight, or the view from above. `walks.ts` holds the walks (`FULL_WALK` for `/residence`, `LAKE_WALK` for the homepage). It is written by `v3/website-tools/world/walk.mjs`, which finds the way through the real doors, never closer than 25 cm to a wall or a chair and never faster than 1 metre per second: do not edit it by hand. The site plays the walks twice as fast: `HURRY` in `path.ts` is the one number for all of them. `path.ts` holds the best place to stand in each room and the free ways between two rooms.
+- **Moving.** `rig.ts` is the head of the visitor. Only one way of moving is active at a time: the scroll, the mouse, or the view from above. `walks.ts` holds the walks (`FULL_WALK` for `/residence`, `LAKE_WALK` for the homepage). It is written by `v3/website-tools/world/walk.mjs`, which finds the way through the real doors, never closer than 25 cm to a wall or a chair and never faster than 1 metre per second: do not edit it by hand. The site plays the walks twice as fast: `HURRY` in `path.ts` is the one number for all of them. `path.ts` holds the best place to stand in each room and the free ways between two rooms.
 - **Scroll and speed.** One second of walking is always the same piece of scroll (110 px, 72 px on a phone: `perSecond` in `lib/pace.ts`). The scroll only says where to go, the visitor walks there at his own pace and starts and stops softly (`glide` in `rig.ts`). A very strong scroll changes the picture softly instead of running through the rooms.
 - **The floor.** `tour.floor` is the one place that knows the chosen floor. Every page reads it from there. `homeOf(floor)` in `data/floors.ts` gives the interior. `floorNote()` names the interior on screen, `homeLead()` says the size. If the visitor changes to a floor with another interior, the old rooms leave the memory and the new ones load (`HomeWorld.move`).
-- **Time of day and weather.** `SkyControl.tsx` is the only control. Both glide in the 3D home, in the flights and in the places outside. Clouds, rain, snow, fog and lightning are five numbers (`tourSky` in `lib/tour.ts`).
+- **Time of day and weather.** `SkyControl.tsx` is the only control. Both glide in the 3D home and in the places outside. Clouds, rain, snow, fog and lightning are five numbers (`tourSky` in `lib/tour.ts`).
 - **Room look.** Finer plaster, cloth with yarn and nap, wide soft contact shadows, calmer pools, lamps also by day. When the camera stands still, twelve slightly moved pictures are added up (`gather` in `world/post.ts`), so lines are clean. The eye gets used to dark and bright rooms (`getUsedTo` in `HomeWorld.ts`). Phones get a lighter version without the fine plaster, the contact shadows and the added pictures.
 - **Tower.** `webgl/tower`: the shape comes from code, behind the glass are photographs of our own eight homes (`public/world/tower`, made by `v3/website-tools/window_rooms.py`). `finish.ts` there makes the soft shadows, the glow and the photo look.
-- **Walks outside the homes.** `components/places/usePlaceWalk.ts` holds the section and loads, `webgl/places/Guide.ts` leads the visitor (same idea as `rig.ts`), and one of two stages draws. `PlaceWorld.ts`: parking and gym, 3D parts with calculated light, a floor that mirrors, moving lifts. `PictureWorld.ts`: the step garden, 87 Blender pictures with their depth, always the two nearest ones mixed; upright screens have their own pictures. Tools: `v3/website-tools/places/README.md`.
+- **Walks outside the homes.** `components/places/usePlaceWalk.ts` holds the section and loads, `webgl/places/Guide.ts` leads the visitor (same idea as `rig.ts`), and one of two stages draws. `PlaceWorld.ts`: parking and gym, 3D parts with calculated light, a floor that mirrors, moving lifts. `PictureWorld.ts`: the step garden, 87 Blender pictures with their depth and three calculated ones between each two, always the two nearest ones mixed; upright screens have their own pictures. Tools: `v3/website-tools/places/README.md`.
 - **View outside.** The lake and the hills are look-around pictures from Blender, one for each time of day.
-- **Flight to a floor.** `flight.ts`, `pictures.ts`. Nine Blender pictures with their depth, one behind the other: the empty view without the tower, the whole view, the tower alone (as fine as an 8K screen), five on the exact way of the camera, the terraces of these five floors. Each one is only seen from close to its own place, so it is sharp. Where the camera looks past the edge of a thing, the cloth of the picture is torn (blue in the depth file) and cut exactly along the leaf or terrace (transparency of the picture), and the picture behind shows through: at last `back`, the same view without tower and trees. At its own place a picture is whole, the edges open while the camera leaves it (`vOpen`). After arriving, `onlyFloor` gives the pictures of other floors back. In front of the terraces the last one changes into the 3D home, then the ceiling lifts off. Upright screens have their own pictures (`-p`): only the middle part, but finer. A picture that does not load is left out.
-- **Why the flight does not stop.** Everything is ready before the click: a visitor who rests 0.4 seconds on a floor gets its pictures and rooms loaded and drawn once where nobody sees it (`rehearseFloor`, started in `WorldLayer.tsx`). Work for the graphics card is cut into small pieces (`chores.ts`), wall and cloth pictures are unpacked beside the page (`tiles.worker.ts`). The canvas never changes its size during a flight: only the number of points that are really calculated changes (`size.ts`), and when the camera stands still the picture is added up to the full sharpness of the screen.
+- **Opening a floor.** `openFloor` in `sections/OpenedFloor.tsx`. Dark ground comes over the page, `ui/Rising.tsx` draws the tower with the chosen floor in lamp light, and through this floor the visitor looks into the open home. `prepareFloor` in `world/fromAbove.ts` loads every room behind it and draws the view once, so nothing is left to do when the loader goes. A visitor who rests on a floor gets it prepared before the click (`WorldLayer.tsx`). One floor up or down with the same interior needs no loader. "Step inside" (`ui/StepInside.tsx`) stands still in the middle.
+- **Why nothing stops.** Work for the graphics card is cut into small pieces (`chores.ts`), wall and cloth pictures are unpacked beside the page (`tiles.worker.ts`). The canvas never changes its size in motion: only the number of points that are really calculated changes (`size.ts`), and when the camera stands still the picture is added up to the full sharpness of the screen. In parking and gym this sum is carried along while the camera moves (`carry` in `world/post.ts`), so the picture stays sharp.
 - **The park.** `Places.tsx` with the words in `data/places.ts`. The section stays on screen until all four slides were shown, one slide for each step of the scroll, then the page goes on. No 3D here: three pictures and one film, all made from the Blender model of the building in the same evening light. A strong scroll cannot skip a slide, a real jump (End key, browser back) can. The film (`ui/Film.tsx`) has no buttons and no sound. With less motion, calm view or data saving its first picture stays.
 - **Eight homes.** `HomeSlider.tsx` holds the screen (ScrollTrigger `homes`) until every home was shown. `EACH` = scroll for one home, `REST` = seconds each one stands still. Screens lower than 560 px get a usual slider.
 - **Arrow buttons.** `PageArrows.tsx` stands on every page, `lib/parts.ts` finds the next part: the top of each section, and inside a held section the places named in `data-stops`. In the 3D home the arrows go from room to room.
 - **Menu bar.** `Header.tsx` hides it while a part with `data-bare` is at the top of the screen (`bare` in `Window.tsx`). Over parts with `data-clear` (tower, park, walks) it has no ground, so it never covers the top of the building.
 - **The open page** is marked golden in the menu bar, in the panel "Explore" ("You are here"), in the menu of the phone and in the footer. `openAt()` in `lib/path.ts` decides it, the look stands in `globals.css` (`[aria-current]`). "Floors" is marked while "Choose a floor" is on the screen.
-- **Loader of the first flight.** `FlightLoader.tsx`: a small bar with percent in "Choose a floor" until the first flight is ready. Later floors are ready before the click.
+- **First loader.** `components/scene/Loader.tsx` with `lib/opening.ts`: the tower draws itself on a full screen, then the words of the first section come.
 - **Last section.** `WalkHome.tsx`: only the great room and the balcony, also in its choice of places. The other rooms are on `/residence`.
 - **Weak devices.** Phones and computers with little memory get smaller pictures. If a device is slow, the picture gets a little smaller while the camera moves and sharp again when it stands. Without 3D graphics the site shows finished pictures of the rooms and places.
 

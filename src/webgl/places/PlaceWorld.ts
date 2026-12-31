@@ -20,6 +20,7 @@ type Far = "full" | "m" | "s";
 type Parked = { car: Car["id"]; part: string; m: THREE.Matrix4; at: THREE.Vector3; lamps: number; /** moves with this platform, from this height */ on?: string; base?: number };
 /** reflections of one part: one picture for each half of a long hall */
 export type Probes = { a: V3; b?: V3; /** where the second one takes over, plan metres along y, and how softly */ split?: [number, number]; min: V3; max: V3 };
+export type Make = (vert: string, frag: string, u: U, p?: THREE.ShaderMaterialParameters) => THREE.ShaderMaterial;
 export type PlaceSpec = {
   /** folder in /world/places */
   id: string;
@@ -39,6 +40,12 @@ export type PlaceSpec = {
   wall?: { y: number; from: number; to: number; /** the big window on the other side: its reflection is a real one while the visitor stands in front of it */ glass?: number };
   /** colours of the sky from the horizon up, and where they change */
   sky?: { colors: string[]; at: V3; gain: number };
+  /** stands behind a hall that is cut open: the dark blue of the pages, with a soft light round the model */
+  dark?: boolean;
+  /** how far outside a place is, 0 to 1. It has to go down to 0 softly before the visitor is in */
+  outside?: (p: Spot) => number;
+  /** what a hall that is cut open needs on its outside. From inside it is not there */
+  trim?: (make: Make) => THREE.Object3D;
   exposure?: number;
   bloom?: number;
 };
@@ -91,6 +98,7 @@ export class PlaceWorld {
   private readonly black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
   private readonly dark = new THREE.WebGLCubeRenderTarget(1);
   private sky: THREE.Mesh | null = null;
+  private trim: THREE.Object3D | null = null;
   private info!: Info;
   private lodKey = "";
   private time = 0;
@@ -150,6 +158,12 @@ export class PlaceWorld {
     await Promise.all(jobs);
     if (this.disposed) return;
     if (this.spec.sky) this.makeSky(this.spec.sky);
+    if (this.spec.dark) this.makeDark();
+    if (this.spec.trim) {
+      this.trim = this.spec.trim((...a) => this.make(...a));
+      this.trim.visible = false;
+      this.scene.add(this.trim);
+    }
     this.shade();
     // programs, points and pictures go to the graphics card before anybody sees them: a hall that comes into view on the way must not stop the picture
     const list: THREE.Object3D[] = [];
@@ -336,9 +350,10 @@ export class PlaceWorld {
       const meshes = build(EYE_ONLY);
       // this one comes while the visitor walks towards it
       if (this.ready) {
-        meshes.forEach((m) => (m.count = 1));
+        // hidden meanwhile: it has no place yet, and would stand in the middle of the picture
+        meshes.forEach((m) => ((m.count = 1), (m.visible = false)));
         await this.fitting.tryOn(meshes, () => this.disposed);
-        meshes.forEach((m) => (m.count = 0));
+        meshes.forEach((m) => ((m.count = 0), (m.visible = true)));
         if (this.disposed) return;
       }
       this.fleets.push({ car, part, far, meshes });
@@ -523,6 +538,9 @@ export class PlaceWorld {
     (this.shared.uRes.value as THREE.Vector2).set(a, b);
     this.touch(2);
   }
+  outside(p: Spot) {
+    return this.spec.outside?.(p) ?? 0;
+  }
   get aspect() {
     return this.w / this.h;
   }
@@ -556,6 +574,12 @@ export class PlaceWorld {
     const [day, eve = day] = await Promise.all(pictures);
     if (this.disposed) return;
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 16), this.make(S.SKY_VERT, S.VIEW_FRAG, { tDay: v(day), tEve: v(eve), uMood: this.shared.uMood, uViewGain: v(gain), uTurn: v(turn * RAD), uAway: this.shared.uAway }, { side: THREE.DoubleSide, depthWrite: false }));
+    this.sky.frustumCulled = false;
+    this.sky.renderOrder = 5;
+    this.scene.add(this.sky);
+  }
+  private makeDark() {
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 16), this.make(S.SKY_VERT, S.DARK_FRAG, {}, { side: THREE.DoubleSide, depthWrite: false }));
     this.sky.frustumCulled = false;
     this.sky.renderOrder = 5;
     this.scene.add(this.sky);
@@ -647,6 +671,7 @@ export class PlaceWorld {
   dissolve() {
     if (!this.time || !this.ready) return;
     this.post.keep();
+    this.post.restart();
     this.veil = 1;
     this.touch(2);
   }
@@ -659,11 +684,13 @@ export class PlaceWorld {
     // standing still, a few more pictures are added together until every edge is clean. Then nothing is drawn any more
     if (moving || this.dirty || this.veil) this.rest = 0;
     else if (++this.rest > (this.o.small ? 2 : 80)) return false;
+    if (this.rest === 1 && this.size.grow()) this.resize(this.w, this.h);
     this.dirty = Math.max(0, this.dirty - 1);
     this.placeCamera();
     this.show(this.spec.seen(this.pose, this.open, this.o.small));
     this.fronts.forEach((f) => (f.visible = this.open < 0.5));
     if (this.sky) this.sky.visible = this.open > 0.001 || !this.spec.cars;
+    if (this.trim) this.trim.visible = this.open > 0.5;
     this.lighten(this.mood);
     const away = this.spec.view?.away?.(this.pose);
     if (away) (this.shared.uAway.value as THREE.Vector2).set(away[0], away[1] * RAD);
@@ -672,22 +699,25 @@ export class PlaceWorld {
     this.lods();
     // seen from the garden no level has its mirror: there the floor shines less
     this.shared.uShow.value = this.open > 0.5 ? 0.4 : 1;
-    this.mirror(dt);
     this.post.last.uniforms.uExposure.value = (this.spec.exposure ?? 1) * this.light;
-    const move = this.post.shift(!moving && !this.veil);
+    // every picture is taken from a slightly different place, also while the visitor moves (post.ts, `carry`)
+    this.post.track(this.camera);
+    const move = this.post.shift(true);
     if (move) {
       const e = this.camera.projectionMatrix.elements;
       e[8] += (2 * move[0]) / this.post.main.width;
       e[9] += (2 * move[1]) / this.post.main.height;
       this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
     }
+    // after this small shift, or the edges inside a mirror stay rough for ever
+    this.mirror(dt);
     const r = this.renderer;
     r.setRenderTarget(this.post.take(!!move && this.post.gathering));
     r.setClearColor(0x05070a, 1);
     r.clear();
     r.render(this.scene, this.camera);
     this.post.contact(this.camera, 0.7);
-    this.post.finish({ x: 0, y: 0, on: 0 }, this.time, move ? 40 : 0, move ?? undefined);
+    this.post.finish({ x: 0, y: 0, on: 0 }, this.time, move ? 40 : 0, move ?? undefined, this.rest);
     if (this.veil > 0) {
       this.veil = Math.max(0, this.veil - dt / 1.1);
       this.post.veil(this.veil * this.veil * (3 - 2 * this.veil));

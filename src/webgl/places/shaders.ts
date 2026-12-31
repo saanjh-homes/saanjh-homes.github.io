@@ -139,6 +139,11 @@ void main() {
 }`;
 
 /** the garden behind the glass: a finished picture round 200 degrees, from 38 degrees below to 40 above, by day and in the evening */
+/** behind a hall that is cut open: the dark ground of the pages, a little lighter round the model */
+export const DARK_FRAG = /* glsl */ `
+precision highp float; in vec3 vD; void main() {
+  vec3 d = normalize(vD); vec2 q = vec2(atan(d.x, -d.z) / .62, (asin(clamp(d.y, -1., 1.)) + .1) / .34); float g = exp(-dot(q, q));
+  outColor = vec4(mix(vec3(.0125, .0175, .026), vec3(.040, .050, .066), g), 1.); }`;
 export const VIEW_FRAG = /* glsl */ `
 precision highp float; in vec3 vD; uniform sampler2D tDay, tEve; uniform float uMood, uViewGain, uTurn; uniform vec2 uAway; void main() {
   vec3 d = normalize(vD); vec2 u = vec2((atan(d.x, -d.z) * uAway.x + uTurn) / 3.4906585 + .5, (asin(clamp(d.y, -1., 1.)) * uAway.x - uAway.y + .66322512) / 1.36135682); u = clamp(u, .001, .999); vec3 c = mix(pow(texture(tDay, u).rgb, vec3(3.)), pow(texture(tEve, u).rgb, vec3(3.)), uMood) * 8.; outColor = vec4(c * uViewGain, 1.); }`;
