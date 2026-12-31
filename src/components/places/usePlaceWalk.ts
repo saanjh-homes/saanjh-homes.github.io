@@ -115,7 +115,14 @@ export function usePlaceWalk<W extends Stage = PlaceWorld>({ id, section, canvas
           b.guide.calm = prefersReduced();
           b.world.resize(host.clientWidth, host.clientHeight);
           if (process.env.NODE_ENV !== "production") Object.assign(window, { place: b });
-          await b.world.start((k) => (loaded.current = k));
+          const busy = marks[1] ?? marks[0];
+          await b.world.start(
+            (k) => (loaded.current = k),
+            () => {
+              b.guide.walkTo(busy.at / time, true);
+              b.guide.update(0);
+            },
+          );
           if (gone) return;
           b.guide.walkTo(p.current / share(), true);
           setReady(true);

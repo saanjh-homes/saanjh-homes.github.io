@@ -314,7 +314,9 @@ void main() {
   vec2 u = vec2(x + rip.x * .0011, clamp(y + rip.y * .0032, .001, .999));
   // the two halves meet at the sides: mix them there
   vec3 a, b;
-  if (lake) { a = dec(textureLod(tLakeA, u, 0.).rgb); b = dec(textureLod(tLakeB, u, 0.).rgb); } else { a = dec(textureLod(tTownA, u, 0.).rgb); b = dec(textureLod(tTownB, u, 0.).rgb); }
+  // half a step of grain: the dark sky has few steps in the file, and they would show as rings
+  float g = (h(gl_FragCoord.xy) - .5) / 255.;
+  if (lake) { a = dec(textureLod(tLakeA, u, 0.).rgb + g); b = dec(textureLod(tLakeB, u, 0.).rgb + g); } else { a = dec(textureLod(tTownA, u, 0.).rgb + g); b = dec(textureLod(tTownB, u, 0.).rgb + g); }
   // the picture ends below: it goes on mirrored and more and more out of focus, across both halves, so there are no stripes and no line
   float under = max(0., uLat.x - lat);
   if (under > 0.) {
@@ -326,9 +328,12 @@ void main() {
   // light dances on the water below the sun
   float sa = abs(atan(uDir.x, -uDir.z) - az); float gl = vn(w * vec2(2.2, 7.) + vec2(uTime * .6, -uTime * .4)) * vn(w * vec2(3.1, 9.) - uTime * .5);
   c += uSunCol * water * exp(-sa * sa * 26.) * smoothstep(.36, .62, gl) * .9 * uShimmer;
-  if (uStars > .01 && lat > .0) { vec2 s = vec2(az * 60. * cos(lat), lat * 60.), i = floor(s); float r = h(i); vec2 o = vec2(h(i + 3.1), h(i + 7.7)) * .7 + .15; float k = smoothstep(.09 * r, 0., length(fract(s) - o)) * step(.80, r); c += vec3(.8, .88, 1.) * k * (.6 + .4 * sin(uTime * (1. + r * 2.) + r * 40.)) * uStars * (1. - uClouds) * smoothstep(.02, .25, lat); }
+  // where the open sky begins, above the mountains
+  float ridge = texture(tRidge, vec2(x, lake ? .25 : .75)).r * .24435, sky = smoothstep(ridge - .004, ridge + .005, lat);
+  // the full moon outshines the stars round it (its place in the picture lake-night)
+  float shy = smoothstep(.9990, .972, dot(d, vec3(.7041, .2890, -.6486)));
+  if (uStars > .01 && lat > .0) { vec2 s = vec2(az * 60. * cos(lat), lat * 60.), i = floor(s); float r = h(i); vec2 o = vec2(h(i + 3.1), h(i + 7.7)) * .7 + .15; float k = smoothstep(.09 * r, 0., length(fract(s) - o)) * step(.80, r); c += vec3(.8, .88, 1.) * k * (.6 + .4 * sin(uTime * (1. + r * 2.) + r * 40.)) * uStars * shy * sky * (1. - uClouds) * smoothstep(.02, .25, lat); }
   if (uClouds > .002 || uMist > .002) {
-    float ridge = texture(tRidge, vec2(x, lake ? .25 : .75)).r * .24435, sky = smoothstep(ridge - .004, ridge + .005, lat);
     vec3 mist = uOver * (.94 + .3 * uFlash), over = mix(cover(d, uTime), mist, clamp(uMist * 1.05 - .1, 0., 1.) * smoothstep(.55, .02, lat));
     // no moon and no sun, so no bright way of light on the water
     c = mix(c, min(c, uOver * 1.5), max(water, sky) * uClouds);

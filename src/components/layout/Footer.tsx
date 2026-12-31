@@ -1,7 +1,7 @@
 import { FOOTER, SITE } from "@/data/site";
 import { Mark } from "@/components/ui/Mark";
 import { PriceButton } from "@/components/contact/PriceButton";
-import { PageLink } from "./Curtain";
+import { NavLink } from "./NavLink";
 import { Year } from "./Year";
 
 export function Footer() {
@@ -24,7 +24,7 @@ export function Footer() {
               <h2 className="font-sans text-[14px] font-semibold text-mist">{g.title}</h2>
               <ul className="mt-2">
                 {g.links.map((l) => (
-                  <li key={l.href}><PageLink href={l.href} className="link nav-link text-[15px]">{l.label}</PageLink></li>
+                  <li key={l.href}><NavLink href={l.href} className="link nav-link text-[15px]">{l.label}</NavLink></li>
                 ))}
               </ul>
             </div>

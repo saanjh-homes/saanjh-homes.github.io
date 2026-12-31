@@ -3,7 +3,7 @@ import Image from "next/image";
 import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 import { EXPLORE, placeLink } from "@/data/explore";
 import { gsap, prefersReduced, useGSAP } from "@/lib/gsap";
-import { PageLink } from "./Curtain";
+import { NavLink } from "./NavLink";
 
 const LABEL = "Explore";
 
@@ -53,13 +53,14 @@ export function ExplorePanel({ open, onClose }: { open: boolean; onClose: () => 
       <ul className="shell grid grid-cols-3 gap-6 lg:gap-8">
         {EXPLORE.map((p) => (
           <li key={p.key} className="explore-card">
-            <PageLink href={placeLink(p.key)} onClick={onClose} className="group block">
-              <span className="relative block aspect-[16/9] max-h-[34svh] w-full overflow-hidden rounded-[18px] bg-deep">
+            <NavLink href={placeLink(p.key)} onClick={onClose} className="group block">
+              <span className="relative block aspect-[16/9] max-h-[34svh] w-full overflow-hidden rounded-[18px] bg-deep outline-offset-4 outline-lamp group-aria-[current]:outline-2">
                 <Image src={p.image} alt="" fill sizes="33vw" className="object-cover transition-transform duration-[1400ms] ease-soft group-hover:scale-[1.05]" />
+                <span className="absolute left-3 top-3 hidden rounded-full bg-slate/85 px-3 py-1 text-[13px] font-semibold text-lamp group-aria-[current]:block">You are here</span>
               </span>
-              <span className="mt-3.5 block font-display text-[21px] leading-tight">{p.name}</span>
+              <span className="mt-3.5 block font-display text-[21px] leading-tight group-aria-[current]:text-lamp">{p.name}</span>
               <span className="mt-1 block text-[14px] text-mist">{p.line}</span>
-            </PageLink>
+            </NavLink>
           </li>
         ))}
       </ul>
@@ -68,14 +69,14 @@ export function ExplorePanel({ open, onClose }: { open: boolean; onClose: () => 
 }
 
 /** the same places in the menu of the phone: no second level to open, they are simply there */
-export function ExploreList({ onPick, item }: { onPick: () => void; item: (href: string) => object }): ReactNode {
+export function ExploreList({ onPick }: { onPick: () => void }): ReactNode {
   return (
     <div className="menu-item">
       <p className="flex min-h-12 items-center font-display text-[30px] leading-tight">{LABEL}</p>
       <ul className="mb-2 flex flex-wrap gap-x-6 border-l border-lamp/60 pl-4">
         {EXPLORE.map((p) => (
           <li key={p.key}>
-            <PageLink href={placeLink(p.key)} onClick={onPick} className="flex min-h-11 items-center text-[17px] text-stone/90" {...item(placeLink(p.key))}>{p.name}</PageLink>
+            <NavLink href={placeLink(p.key)} onClick={onPick} className="flex min-h-11 items-center text-[17px]">{p.name}</NavLink>
           </li>
         ))}
       </ul>

@@ -242,6 +242,18 @@ export class PictureWorld implements Stage {
       }
     })());
   }
+  /** Unpacked pictures wait here for the graphics card: one for each frame, the nearest first. After a jump ten of them arrive at once, and together they stopped a slow computer for 0.15 seconds. */
+  private readonly line: { i: number; go: () => void }[] = [];
+  private turn(i: number) {
+    return new Promise<void>((go) => {
+      if (this.line.push({ i, go }) === 1) requestAnimationFrame(this.next);
+    });
+  }
+  private next = () => {
+    this.line.sort((a, b) => Math.abs(a.i - this.at - 0.5) - Math.abs(b.i - this.at - 0.5));
+    this.line.shift()?.go();
+    if (this.line.length) requestAnimationFrame(this.next);
+  };
   /** unpacked and on the graphics card */
   private async bring(i: number) {
     if (this.shots.has(i)) return;
@@ -250,6 +262,7 @@ export class PictureWorld implements Stage {
     try {
       const blobs = await this.file(i);
       const [a, b] = await Promise.all(blobs.map((q) => bitmap(q)));
+      await this.turn(i);
       if (this.disposed || box !== this.store || this.shots.get(i) !== "coming") return [a, b].forEach((q) => q.close());
       const make = (image: ImageBitmap, soft: boolean) => {
         const t = new THREE.Texture(image as unknown as HTMLImageElement);

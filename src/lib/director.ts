@@ -1,7 +1,7 @@
 "use client";
 import { journey } from "./journey";
 import { createStore } from "./store";
-import { clock, moonPhase, sunTimes } from "./sun";
+import { clock, sunTimes } from "./sun";
 import { browserReport } from "./openMeteo";
 import { CALM, type Kind, type Report } from "./weather";
 import { GROUPS, groupOf } from "@/data/floors";
@@ -63,8 +63,6 @@ class Director {
 
   attach(scene: LivingScene | null) {
     this.scene = scene;
-    const m = moonPhase(new Date());
-    scene?.setMoon(m.lit, m.growing);
   }
 
   setReport(report: Report) {

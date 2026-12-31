@@ -5,6 +5,7 @@ import { LOOKS, type Look, type Mood } from "./looks";
 import { QUAD_VERT } from "./shaders/common";
 import { FOG_FRAG, MIX_FRAG, SCENE_FRAG, TRAIL_FRAG } from "./shaders/scene";
 import { RAIN_FRAG, RAIN_VERT, SNOW_FRAG, SNOW_VERT } from "./shaders/particles";
+import { MADE } from "./world/bitmap";
 
 const DIR = "/scene/";
 /** looks that have the tower as a sharp picture of its own (website-tools/tower_hd.py scene) */
@@ -104,7 +105,7 @@ export class LivingScene {
     this.mainMat = mat(SCENE_FRAG, {
       ...shared,
       uMixed: { value: this.mixRT.texture }, uFogMap: { value: this.fogRT.texture }, uMoon: { value: null }, uBolt: { value: this.boltTex },
-      uShift: { value: new THREE.Vector2() }, uMoonAt: { value: new THREE.Vector2(0.7346, 0.5114) }, uMoonSun: { value: new THREE.Vector3(0.3, 0, 0.95) },
+      uShift: { value: new THREE.Vector2() }, uMoonAt: { value: new THREE.Vector3(0.7346, 0.5114, 0.0165) },
       uDusk: { value: 0 }, uLights: { value: 0 }, uCloud: { value: 0 }, uStars: { value: 0 }, uMoonOn: { value: 0 }, uFogTone: { value: 0 }, uHaze: { value: 0 },
       uFlash: { value: 0 }, uBoltAt: { value: new THREE.Vector2(0.1, 0.3) }, uBoltOn: { value: 0 }, uDim: { value: 0 }, uPick: { value: 0 }, uOne: { value: 18 }, uSharp: { value: 0 }, uTower: { value: null }, uNumbers: { value: null }, uFloors: { value: new THREE.Vector2(16, 20) }, uTrail: { value: null }, uStir: { value: 0 }, uCalm: { value: calm ? 0 : 1 }, uGrain: { value: 0.022 },
     });
@@ -173,14 +174,14 @@ export class LivingScene {
     maps.uMapsA.value = a;
     maps.uMapsB.value = b;
     this.started = true;
-    this.picture("moon.webp", false).then((m) => (this.mainMat.uniforms.uMoon.value = m)).catch(() => undefined);
+    this.picture("moon-full.webp", true).then((m) => (this.mainMat.uniforms.uMoon.value = m)).catch(() => undefined);
   }
 
   /** Loads a picture the first time a look needs it. Until it is there the scene keeps the light it has. */
   need(look: Look) {
     let p = this.pending.get(look);
     if (!p) {
-      p = this.picture(`${look}${this.small ? "-m" : ""}.webp`, true).then((t) => {
+      p = this.picture(`${look}${this.small ? "-m" : ""}.webp${look === "night" ? MADE : ""}`, true).then((t) => {
         this.pictures.set(look, t);
       });
       p.catch(() => this.pending.delete(look));
@@ -209,10 +210,6 @@ export class LivingScene {
   setFloors(from: number, to: number, one: number) {
     this.mainMat.uniforms.uFloors.value.set(from, to);
     this.mainMat.uniforms.uOne.value = one;
-  }
-  setMoon(lit: number, growing: boolean) {
-    const p = Math.acos(2 * Math.min(0.999, Math.max(0.02, lit)) - 1);
-    this.mainMat.uniforms.uMoonSun.value.set(Math.sin(p) * (growing ? 1 : -1) * 0.92, -Math.sin(p) * 0.38, Math.cos(p)).normalize();
   }
   /** x and y from 0 to 1 inside the canvas, y up. on: 1 while the pointer is over the scene */
   setPointer(x: number, y: number, on: number) {
@@ -403,8 +400,8 @@ export class LivingScene {
     this.sharpen(step);
 
     // on a phone the moon stands left of the tower, on a wide screen right of it
-    if (a < 1) this.mainMat.uniforms.uMoonAt.value.set(0.4333, 0.7018);
-    else this.mainMat.uniforms.uMoonAt.value.set(0.7346, 0.5114);
+    if (a < 1) this.mainMat.uniforms.uMoonAt.value.set(0.4333, 0.7018, 0.0145);
+    else this.mainMat.uniforms.uMoonAt.value.set(0.7346, 0.5114, 0.0165);
 
     const kx = 1 - Math.exp(-step / 0.5);
     const goal = this.calm || this.pointerOn === 0 ? [0, 0] : [(this.pointer.x - 0.5) * 2, (this.pointer.y - 0.5) * 2];

@@ -47,7 +47,7 @@ void main() {
 export const SCENE_FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uMixed, uMapsA, uMapsB, uFogMap, uMoon, uBolt, uTrail;
-uniform vec4 uView; uniform vec2 uRes, uShift, uMoonAt; uniform vec3 uMoonSun;
+uniform vec4 uView; uniform vec2 uRes, uShift; uniform vec3 uMoonAt; // z = half the width of the moon
 uniform float uTime, uWind, uDusk, uLights, uCloud, uStars, uMoonOn, uFogTone, uHaze, uFlash, uDim, uPick, uOne, uCalm, uGrain, uStir;
 uniform vec2 uFloors, uBoltAt; uniform float uBoltOn, uSharp; uniform sampler2D uTower, uNumbers;
 varying vec2 vUv;
@@ -141,20 +141,18 @@ void main() {
       float h = hash(id), m = pow(hash(id + 7.3), 9.); vec2 o = vec2(hash(id + 1.7), hash(id + 3.1)) - .5;
       float px = uView.z / (FOC * uRes.x) * 74. * 1.1, tw = 1. + .35 * sin(uTime * (1.2 + h * 2.2) + h * 40.) * uCalm;
       float st = smoothstep(px, px * .15, length(f - o * .8)) * step(.42, h) * (.10 + 1.6 * m) * tw * smoothstep(.10, .42, el);
-      float away = smoothstep(.03, .16, distance(q * vec2(1., 1. / ASPECT), uMoonAt * vec2(1., 1. / ASPECT)) * 1.);
+      float away = smoothstep(.035, .20, distance(q * vec2(1., 1. / ASPECT), uMoonAt.xy * vec2(1., 1. / ASPECT)));
       c += st * uStars * mix(1., away, uMoonOn) * (h > .82 ? vec3(1., .86, .72) : vec3(.86, .93, 1.));
     }
+    // the full moon. The light round it falls off without an edge, and thin clouds pass through it
     if (uMoonOn > .01) {
-      vec2 d = (q - uMoonAt) * vec2(1., 1. / ASPECT) / .0123; float r2 = length(d);
-      if (r2 < 1.05) {
-        float tilt = -.38; vec2 e = mat2(cos(tilt), sin(tilt), -sin(tilt), cos(tilt)) * d; vec3 t = textureLod(uMoon, e * .496 + .5, max(0., log2(float(textureSize(uMoon, 0).x) * .496 / (.0123 / uView.z * uRes.x)))).rgb;
-        float z = sqrt(max(0., 1. - r2 * r2)); vec3 n = normalize(vec3(e - (t.gb - .5) / .9, z + 1e-3));
-        float m0 = max(dot(n, uMoonSun), 0.), base = clamp(dot(vec3(e, z), uMoonSun) + .03, 0., 1.);
-        float i = pow(m0 / (m0 + z * .85 + .12) * 1.55 * clamp(base * 9., 0., 1.), .8);
-        c = c * mix(1., .95, smoothstep(1.02, .96, r2) * uMoonOn) + vec3(1., .97, .90) * t.r * 1.10 * i * smoothstep(1.02, .97, r2) * uMoonOn;
-      }
-      float o = max(r2 - 1., 0.);
-      c += vec3(1., .93, .86) * (.070 * exp(-o / .55) + .028 * exp(-o / 2.8) + .010 * exp(-o / 9.)) * uMoonOn * step(1., r2 + .02) * max(uMoonSun.z * .5 + .5, .25);
+      vec2 d = (q - uMoonAt.xy) * vec2(1., 1. / ASPECT) / uMoonAt.z; float r2 = length(d), o = max(r2 - 1., 0.);
+      float px = uView.z / (uRes.x * uMoonAt.z), disc = smoothstep(1. + px * .5, 1. - px, r2);
+      float wisp = o < 16. ? smoothstep(.40, .78, fbm(vec2(d.x * .20 + d.y * .07 + uTime * .010, d.y * .62 - d.x * .10) + 3.7)) * exp(-o / 4.6) : 0.;
+      vec3 air = vec3(1., .91, .76) * .20 / (1. + o * 3.6 + o * o * 3.) + vec3(.74, .85, 1.) * .040 / (1. + o * o * .085) + vec3(1., .82, .62) * .010 * exp(-(o - 2.1) * (o - 2.1) * 1.5);
+      air = air * smoothstep(30., 6., o) * (1. - .22 * wisp) + vec3(.86, .93, 1.) * .042 * wisp;
+      vec3 t = textureLod(uMoon, d * .5 + .5, max(0., log2(float(textureSize(uMoon, 0).x) * .5 * px))).rgb;
+      c = mix(c + air * uMoonOn, pow(t, vec3(.82)) * vec3(1.16, 1.13, 1.06) * (1. - .08 * wisp) + c * .35, disc * uMoonOn);
     }
   }
 

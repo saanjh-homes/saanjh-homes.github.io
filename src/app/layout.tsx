@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { CurtainProvider } from "@/components/layout/Curtain";
-import { CursorTower } from "@/components/layout/CursorTower";
 import { Fps } from "@/components/layout/Fps";
 import { PageArrows } from "@/components/layout/PageArrows";
 import { Header } from "@/components/layout/Header";
@@ -46,7 +45,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </SmoothScroll>
           <PageArrows />
           <ContactDialog />
-          <CursorTower />
           <Fps />
         </CurtainProvider>
       </body>

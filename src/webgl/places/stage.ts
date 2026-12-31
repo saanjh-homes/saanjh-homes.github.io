@@ -13,7 +13,8 @@ export interface Stage {
   readonly until?: number;
   /** a place close by (0 to 1 on the way) that is better to stand still. Not there: all places are the same */
   calmAt?(p: number): number;
-  start(onStep?: (part: number) => void): Promise<void>;
+  /** `stand` puts the visitor at a place with a lot to draw, to try out how fast this computer is */
+  start(onStep?: (part: number) => void, stand?: () => void): Promise<void>;
   /** the next picture comes softly over the one on screen now */
   dissolve(): void;
   /** answers whether something was drawn */

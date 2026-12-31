@@ -1,14 +1,15 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { MADE, bitmap } from "./bitmap";
-import { bring, strips } from "./bring";
+import { bring } from "./bring";
 import { Chores } from "./chores";
+import { Fitting } from "./fitting";
+import { models } from "./models";
 import type { Weights } from "@/webgl/looks";
 import { glideLight, worldLight, type WorldLight } from "./light";
 import { Picture, type Place, behindMaterial, dropGrids, floorBase, type Sheet, type Shot, strength } from "./pictures";
 import { Post } from "./post";
 import { Size } from "./size";
+import { tileSheet } from "./tileSheet";
 import { Tiles } from "./tiles";
 import { coreCap, floorsBelow } from "./below";
 import { falling } from "./falling";
@@ -65,7 +66,7 @@ export class HomeWorld {
   /** what the graphics card has to get ready, in small pieces */
   private readonly chores = new Chores();
   private readonly tilePics = new Tiles();
-  private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  private readonly loader = models();
   private readonly black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   private readonly blackCube = new THREE.WebGLCubeRenderTarget(1);
   private readonly shared: U;
@@ -78,8 +79,8 @@ export class HomeWorld {
   private readonly own: THREE.Material[] = [];
   /** one material of every kind stays for good: with the last one its program would go, and the next interior had to wait for a new one */
   private readonly kept = new Map<string, THREE.Material>();
-  /** tiny pictures of the same kind as the real ones: what is new gets drawn here first */
-  private readonly fitting: THREE.WebGLRenderTarget[];
+  /** what is new gets drawn here first */
+  private readonly fitting: Fitting;
   private home: HomeKey;
   /** counts the interiors: what was asked for by an older one is thrown away when it arrives */
   private turn = 0;
@@ -156,9 +157,7 @@ export class HomeWorld {
     this.target = worldLight(o.looks, this.sky.clouds);
     this.post = new Post(r, !o.small);
     this.mirrorRT = o.small ? null : new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
-    const like = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter };
-    this.fitting = [new THREE.WebGLRenderTarget(4, 4, { ...like, samples: this.post.main.samples }), new THREE.WebGLRenderTarget(4, 4, like)];
-    if (!o.small) this.fitting.forEach((t) => (t.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType)));
+    this.fitting = new Fitting(r, this.chores, this.camera, this.post.main.samples, !o.small);
     this.black.needsUpdate = true;
     const v = <T,>(value: T) => ({ value });
     this.shared = { uSky: v(new THREE.Vector3()), uLamp: v(new THREE.Vector3()), uSunA: v(new THREE.Vector3()), uSunB: v(new THREE.Vector3()), uLampOn: v(1), uDir: v(new THREE.Vector3(0, 0.2, -1)), uTime: v(0), uCut: v(99), uFade: v(1), uCap: v(new THREE.Vector3(0.02, 0.026, 0.036)), uRelief: v(1), uFine: v(o.small ? 0 : 1), tAlb: v(null), tNor: v(null), uMirrorOn: v(0), tMirror: v(this.mirrorRT?.texture ?? this.black), uRes: v(new THREE.Vector2(1, 1)), uBreeze: v(1), uOut: v(1), uSun0: v(new THREE.Vector3()), uSun1: v(new THREE.Vector3()), uSun2: v(new THREE.Vector3()), uGainIn: v(this.gainIn), uGainOut: v(this.gainOut), uClouds: v(0), uMist: v(0), uFlash: v(0), uBias: v(0), uOver: v(new THREE.Vector3(0.7, 0.75, 0.8)), uRain: v(0), uSnow: v(0), uWetOut: v(0) };
@@ -186,7 +185,7 @@ export class HomeWorld {
     }
     this.started = true;
     // the graphics card gets its programs ready first, so the first picture does not stutter
-    await Promise.all([this.programs(this.scene), this.post.prepare(this.chores)]);
+    await Promise.all([this.fitting.programs(this.scene), this.post.prepare(this.chores)]);
     await Promise.all(this.touchSheets().map((job) => this.chores.add(job, 3)));
     await this.tryOn(this.scene.children.filter((n) => n === this.view || n === this.life || n === this.drops.group));
     this.setRoom(roomAt(this.pose.x, this.pose.y), true);
@@ -215,40 +214,8 @@ export class HomeWorld {
     const { dir, tiles: TILES, own } = HOMES[this.home];
     const layer = async (kind: "c" | "n", size: number, srgb: boolean) => {
       const rough = kind === "c" ? await fetch(`${dir}tiles/rough.json`).then((r) => r.json() as Promise<number[]>) : [];
-      const t = new THREE.DataArrayTexture(null, size, size, TILES.length);
-      t.format = THREE.RGBAFormat;
-      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.minFilter = THREE.LinearMipmapLinearFilter;
-      t.magFilter = THREE.LinearFilter;
-      t.anisotropy = Math.min(this.o.small ? 4 : 12, this.renderer.capabilities.getMaxAnisotropy());
-      t.generateMipmaps = true;
-      // Three only makes the empty room for all tiles. Each tile then goes there by itself, without a second copy of everything in the memory of the page
-      t.source.dataReady = false;
-      t.needsUpdate = true;
-      await this.chores.add(() => this.renderer.initTexture(t));
-      const gl = this.renderer.getContext() as WebGL2RenderingContext;
-      const bound = () => this.renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, (this.renderer.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture);
-      await Promise.all(
-        TILES.map(async (n, i) => {
-          const d = await this.tilePics.get(`${own.includes(n) ? dir : ROOT}tiles/${n}-${kind}.webp`, size, kind === "c" ? rough[i] : null);
-          await strips(this.chores, size, size, (y, rows) => {
-            bound();
-            // through Three, because it remembers these settings
-            const set = (k: number, v: number | boolean) => (this.renderer.state as unknown as { pixelStorei(k: number, v: number | boolean): void }).pixelStorei(k, v);
-            set(gl.UNPACK_FLIP_Y_WEBGL, false);
-            set(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-            set(gl.UNPACK_ALIGNMENT, 4);
-            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, y, i, size, rows, 1, gl.RGBA, gl.UNSIGNED_BYTE, d, y * size * 4);
-          });
-        }),
-      );
-      // the small copies for far away, once for all tiles
-      await this.chores.add(() => {
-        bound();
-        gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-      }, 3);
-      return t;
+      const list = TILES.map((n, i) => ({ url: `${own.includes(n) ? dir : ROOT}tiles/${n}-${kind}.webp`, rough: kind === "c" ? rough[i] : null }));
+      return tileSheet(this.renderer, this.chores, this.tilePics, list, size, srgb, this.o.small);
     };
     const [a, n] = await Promise.all([layer("c", s, true), layer("n", s / 2, false)]);
     if (this.gone(turn)) return [a, n].forEach((t) => t.dispose());
@@ -412,7 +379,7 @@ export class HomeWorld {
           const key = `${side}-${VIEWS[i]}`;
           if (this.views.has(key)) return;
           this.views.set(key, this.black);
-          const b = await bitmap(`${ROOT}view/${key}${side === "lake" ? small : ""}.webp`);
+          const b = await bitmap(`${ROOT}view/${key}${side === "lake" ? small : ""}.webp${MADE}`);
           const t = new THREE.Texture(b);
           t.flipY = false;
           // the small copies are only for the soft ground below the end of the picture
@@ -617,42 +584,9 @@ export class HomeWorld {
     return p;
   }
 
-  /**
-   * The programs of new things, made beside the page. They have to know the kind of picture they will draw into: made for the screen itself, the card would throw them away
-   * and make them once more at the first drawing, and the page waits for that.
-   */
-  private programs(what: THREE.Object3D) {
-    this.renderer.setRenderTarget(this.fitting[0]);
-    const made = this.renderer.compileAsync(what, this.camera);
-    this.renderer.setRenderTarget(null);
-    return made.catch(() => undefined);
-  }
-  /** draws new things once into a tiny picture, one after the other: then the graphics card knows them, and nothing stands still when they come into view */
-  private async tryOn(list: THREE.Object3D[], turn = -1) {
-    // turn = the interior these things belong to. When another one moves in meanwhile, their pictures are gone already
-    const old = () => this.disposed || (turn >= 0 && turn !== this.turn);
-    if (!list.length || old()) return;
-    const scene = new THREE.Scene();
-    // only borrowed: they keep their real parent
-    scene.children = list;
-    await this.programs(scene);
-    for (const n of list) {
-      if (old()) return;
-      await this.chores.add(() => {
-        if (old()) return;
-        const was = { v: n.visible, c: n.frustumCulled };
-        n.visible = true;
-        n.traverse((q) => (q.frustumCulled = false));
-        scene.children = [n];
-        for (const to of this.fitting) {
-          this.renderer.setRenderTarget(to);
-          this.renderer.render(scene, this.camera);
-        }
-        n.visible = was.v;
-        n.traverse((q) => (q.frustumCulled = was.c));
-      }, 1.5);
-    }
-    scene.children = [];
+  /** draws new things once before they are seen. turn = the interior they belong to: when another one moves in meanwhile, their pictures are gone already */
+  private tryOn(list: THREE.Object3D[], turn = -1) {
+    return this.fitting.tryOn(list, () => this.disposed || (turn >= 0 && turn !== this.turn));
   }
   private texture(url: string, data = false) {
     let t = this.pictureTex.get(url);
@@ -685,7 +619,7 @@ export class HomeWorld {
     const { width, height } = depth.image as { width: number; height: number };
     const to = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.behinds.set(depth, to);
-    await this.programs(mesh);
+    await this.fitting.programs(mesh);
     await this.chores.add(() => {
       if (this.disposed) return;
       for (const [name, value] of Object.entries({ tDepth: depth, uAt: uAt.value, uF: uF.value, uR: uR.value, uU: uU.value, uWin: uWin.value })) mesh.material.uniforms[name].value = value;
@@ -778,7 +712,7 @@ export class HomeWorld {
       };
       this.rooms.forEach((g) => g.traverse(see));
       if (flight) this.pictures.forEach(({ pic }) => pic.body.parent && pic.body.traverse(see));
-      r.setRenderTarget(this.fitting[1]);
+      r.setRenderTarget(this.fitting.rooms[1]);
       r.render(this.scene, this.camera);
       if (flight) r.render(this.trip, this.camera);
       this.touchSheets().forEach((job) => job());
@@ -1287,7 +1221,7 @@ export class HomeWorld {
     this.tilePics.dispose();
     this.empty();
     this.kept.forEach((m) => m.dispose());
-    this.fitting.forEach((t) => (t.depthTexture?.dispose(), t.dispose()));
+    this.fitting.dispose();
     [this.life, this.drops.group].forEach((g) => g.traverse((n) => {
       const m = n as THREE.Mesh;
       m.geometry?.dispose();

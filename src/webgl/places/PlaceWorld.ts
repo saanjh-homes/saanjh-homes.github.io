@@ -1,11 +1,15 @@
 import * as THREE from "three";
 import { Streaks } from "./Streaks";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import type { Car } from "@/data/cars";
 import { bitmap } from "../world/bitmap";
+import { bring } from "../world/bring";
+import { Chores } from "../world/chores";
+import { Fitting } from "../world/fitting";
+import { models } from "../world/models";
 import { Post } from "../world/post";
 import { Size } from "../world/size";
+import { tileSheet } from "../world/tileSheet";
+import { Tiles } from "../world/tiles";
 import { CABIN, PAINT, cabinOf } from "./paint";
 import * as S from "./shaders";
 import type { Spot } from "./way";
@@ -63,10 +67,16 @@ export class PlaceWorld {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(60, 1, 0.08, 600);
   private readonly mirrorCam = new THREE.PerspectiveCamera();
-  private readonly mirrorRT: THREE.WebGLRenderTarget | null;
+  private readonly mirrorRT: THREE.WebGLRenderTarget;
+  /** a mirror on the wall in half the size, for the time the visitor moves. In full size it costs as much as the room itself */
+  private readonly mirrorSoft: THREE.WebGLRenderTarget | null;
   private readonly streaks = new Streaks();
   private readonly post: Post;
-  private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  private readonly loader = models();
+  /** what the graphics card has to get ready, in small pieces */
+  private readonly chores = new Chores();
+  private readonly fitting: Fitting;
+  private readonly tilePics = new Tiles();
   private readonly shared: U;
   private readonly own = new Map<string, U>();
   private readonly groups = new Map<string, THREE.Group>();
@@ -100,7 +110,13 @@ export class PlaceWorld {
     o.canvas.addEventListener("webglcontextlost", this.lost);
     this.post = new Post(r, !o.small);
     this.size = new Size(o.small);
-    this.mirrorRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: o.small ? 0 : 4 });
+    // the picture of a floor becomes long soft streaks: it needs no smoothed edges
+    const glass = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: !spec.wall, minFilter: spec.wall ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: o.small || !spec.wall ? 0 : 4 });
+    this.mirrorRT = glass();
+    this.mirrorSoft = spec.wall && !o.small ? glass() : null;
+    this.fitting = new Fitting(r, this.chores, this.camera, this.post.main.samples, !o.small);
+    // the visitor sees the finished picture and a line that fills: nothing else moves, so the pieces may be larger
+    this.chores.hurry = true;
     this.black.needsUpdate = true;
     this.shared = { tAlb: v(null), tNor: v(null), uInv: v([1]), tMirror: v(this.black), uRes: v(new THREE.Vector2(1, 1)), uMirrorOn: v(0), uFloor: v(0), uFine: v(o.small ? 0 : 1), uTop: v(1), uLight: v(spec.lights.map((l) => new THREE.Vector3(...l.day))), uMood: v(0), uWall: v(spec.wall ? 1 : 0), uPane: v(new THREE.Vector2()), uAway: v(new THREE.Vector2(1, 0)), uShow: v(1), uCap: v(9), uGlow: v(1), uLift: v(1) };
     this.camera.layers.enable(EYE_ONLY);
@@ -117,28 +133,68 @@ export class PlaceWorld {
   };
 
   // ------------------------------------------------------------------ loading
-  async start(onStep?: (part: number) => void) {
+  /** @param stand puts the visitor where there is a lot to draw: there this computer shows how fast it is */
+  async start(onStep?: (part: number) => void, stand?: () => void) {
     const { id, parts } = this.spec;
     this.info = (await fetch(`${ROOT}places/${id}/place.json`).then((r) => r.json())) as Info;
+    if (this.disposed) return;
     this.shared.uTop.value = this.info.top;
     this.shared.uInv.value = this.info.tiles.map((t) => 1 / (this.info.size[t] ?? 1));
     for (const p of parts) this.uniforms(p);
-    const jobs = [this.tiles(), ...parts.map((p) => this.load(p)), ...(this.info.cars ? this.garage(this.info.cars) : [])];
+    const jobs = [this.tiles(), this.post.prepare(this.chores), ...parts.map((p) => this.load(p)), ...(this.info.cars ? this.garage(this.info.cars) : []), ...(this.spec.view ? [this.makeView(this.spec.view)] : [])];
+    // reflections, and trying it out
+    const all = jobs.length + 2;
     let done = 0;
-    jobs.forEach((j) => void j.then(() => !this.disposed && onStep?.(++done / jobs.length)));
+    const step = () => void (!this.disposed && onStep?.(++done / all));
+    jobs.forEach((j) => void j.then(step));
     await Promise.all(jobs);
     if (this.disposed) return;
     if (this.spec.sky) this.makeSky(this.spec.sky);
-    if (this.spec.view) await this.makeView(this.spec.view);
-    if (this.disposed) return;
     this.shade();
-    // the graphics card gets its programs ready first, so the first picture does not stutter
-    this.groups.forEach((g) => (g.visible = true));
-    await this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);
+    // programs, points and pictures go to the graphics card before anybody sees them: a hall that comes into view on the way must not stop the picture
+    const list: THREE.Object3D[] = [];
+    // the same car stands on three levels: its points go to the card once
+    const known = new Set<THREE.BufferGeometry>();
+    this.scene.traverse((n) => {
+      const { isMesh, geometry } = n as THREE.Mesh;
+      if (!isMesh || known.has(geometry)) return;
+      known.add(geometry);
+      list.push(n);
+    });
+    await this.fitting.tryOn(list, () => this.disposed);
+    await Promise.all(this.sheets().map((t) => this.chores.add(() => (this.renderer.setRenderTarget(t), this.renderer.clear()), 3)));
+    for (const p of parts) if (this.spec.probes[p]) await this.probe(p);
+    step();
     if (this.disposed) return;
-    for (const p of parts) if (this.spec.probes[p]) this.probe(p);
+    stand?.();
+    await this.tryOut();
+    step();
+    this.chores.hurry = false;
+    if (this.disposed) return;
     this.ready = true;
     this.touch(4);
+  }
+  /** the large pictures it works with: the card gives this memory only when they are used */
+  private sheets() {
+    return [...this.post.sheets, this.mirrorRT, ...(this.mirrorSoft ? [this.mirrorSoft] : [])];
+  }
+  /** Draws a few pictures nobody sees and waits, beside the page, until the graphics card has them. The first ones only wake the card up */
+  private async tryOut() {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const round = async (n: number) => {
+      const from = performance.now();
+      for (let i = 0; i < n; i++) this.draw(0.016, true);
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      if (!sync) return 0;
+      while (!this.disposed && performance.now() - from < 900 && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise((ok) => setTimeout(ok, 1));
+      gl.deleteSync(sync);
+      return (performance.now() - from) / n;
+    };
+    await round(2);
+    if (this.disposed) return;
+    const ms = await round(4);
+    if (!this.disposed && this.size.expect(ms)) this.resize(this.w, this.h);
   }
   private uniforms(part: string): U {
     let u = this.own.get(part);
@@ -160,37 +216,11 @@ export class PlaceWorld {
 
   private async tiles() {
     const s = this.o.small ? 512 : 1024;
-    const names = this.info.tiles;
-    const layer = async (kind: "c" | "n", size: number) => {
-      const data = new Uint8Array(size * size * 4 * names.length);
-      const c = document.createElement("canvas");
-      c.width = c.height = size;
-      const g = c.getContext("2d", { willReadFrequently: true })!;
-      await Promise.all(
-        names.map(async (n, i) => {
-          const at = i * size * size * 4;
-          // "plain" = no picture: middle grey, flat
-          if (n === "plain") return void data.fill(kind === "c" ? 188 : 128, at, at + size * size * 4);
-          const b = await bitmap(`${ROOT}tiles/${n}-${kind}.webp`);
-          g.globalCompositeOperation = "copy";
-          g.drawImage(b, 0, 0, size, size);
-          data.set(g.getImageData(0, 0, size, size).data, at);
-          b.close();
-        }),
-      );
-      const t = new THREE.DataArrayTexture(data, size, size, names.length);
-      t.colorSpace = kind === "c" ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.minFilter = THREE.LinearMipmapLinearFilter;
-      t.magFilter = THREE.LinearFilter;
-      t.generateMipmaps = true;
-      t.anisotropy = Math.min(this.o.small ? 4 : 12, this.renderer.capabilities.getMaxAnisotropy());
-      t.needsUpdate = true;
-      this.textures.push(t);
-      return t;
-    };
+    // "plain" = no picture: middle grey, flat
+    const layer = (kind: "c" | "n", size: number) => tileSheet(this.renderer, this.chores, this.tilePics, this.info.tiles.map((n) => (n === "plain" ? (kind === "c" ? 188 : 128) : { url: `${ROOT}tiles/${n}-${kind}.webp`, rough: null })), size, kind === "c", this.o.small);
     const [a, n] = await Promise.all([layer("c", s), layer("n", s / 2)]);
     if (this.disposed) return [a, n].forEach((t) => t.dispose());
+    this.textures.push(a, n);
     this.shared.tAlb.value = a;
     this.shared.tNor.value = n;
   }
@@ -202,8 +232,8 @@ export class PlaceWorld {
       t.flipY = false;
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.anisotropy = 4;
-      t.needsUpdate = true;
       this.textures.push(t);
+      await bring(this.renderer, this.chores, t);
       return t;
     };
     const [g, ...sheets] = await Promise.all([this.loader.loadAsync(`${dir}${part}.glb`), ...this.spec.lights.map((l) => sheet(l.name))]);
@@ -291,7 +321,7 @@ export class PlaceWorld {
       const u: U = { ...this.uniforms(part), uCabin: v(cabin), uRear: v(car === "suv" ? cabin.x + 1 : 0), uPaintA: v(new THREE.Color(paint.a)), uPaintB: v(new THREE.Color(paint.b)), uPaint: v(new THREE.Vector2(paint.rough, paint.metal)), uFlake: v(new THREE.Vector4(f.r, f.g, f.b, paint.amount)) };
       const mats = [this.make(S.SKIN_VERT, S.skinFrag(CABIN), u, { side: THREE.DoubleSide, defines: car === "suv" ? { SUV: 1 } : {} }), this.make(S.PARTS_VERT, S.PARTS_FRAG, u, { side: THREE.DoubleSide })];
       const group = this.carGroup(part);
-      const build = (use: Far, layer: number) => {
+      const build = (layer: number) => {
         const meshes = [skin, parts].map((g, i) => {
           const mesh = new THREE.InstancedMesh(g, mats[i], mine.length);
           mesh.setColorAt(0, new THREE.Color(0, 0, 0));
@@ -301,15 +331,18 @@ export class PlaceWorld {
           group.add(mesh);
           return mesh;
         });
-        this.fleets.push({ car, part, far: use, meshes });
         return meshes;
       };
-      build(far, EYE_ONLY);
-      if (far === "s") {
-        const meshes = build("s", MIRROR_ONLY);
-        this.fleets.pop();
-        this.mirrored.push({ car, part, meshes });
+      const meshes = build(EYE_ONLY);
+      // this one comes while the visitor walks towards it
+      if (this.ready) {
+        meshes.forEach((m) => (m.count = 1));
+        await this.fitting.tryOn(meshes, () => this.disposed);
+        meshes.forEach((m) => (m.count = 0));
+        if (this.disposed) return;
       }
+      this.fleets.push({ car, part, far, meshes });
+      if (far === "s") this.mirrored.push({ car, part, meshes: build(MIRROR_ONLY) });
     }
     this.lodKey = "";
     this.touch(2);
@@ -396,7 +429,8 @@ export class PlaceWorld {
   }
 
   // ------------------------------------------------------------------ reflections
-  private probe(part: string) {
+  /** the reflections of one part, one side of the room at a time. Nothing else is drawn meanwhile */
+  private async probe(part: string) {
     const p = this.spec.probes[part];
     const u = this.uniforms(part);
     const was = new Map([...this.groups].map(([k, g]) => [k, g.visible]));
@@ -413,21 +447,38 @@ export class PlaceWorld {
     const rough = this.cubes(spots.length, this.cubeSize >> 2);
     const fine = this.cubes(spots.length, this.cubeSize);
     u.uEnvMax.value = Math.log2(this.cubeSize >> 2);
+    const jobs: Promise<void>[] = [];
     for (const rts of [rough, fine]) {
-      rts.forEach((rt, i) => {
+      for (const [i, rt] of rts.entries()) {
         const c = new THREE.CubeCamera(0.05, 400, rt);
-        c.children.forEach((k) => k.layers.enable(MIRROR_ONLY));
         c.position.copy(to3(spots[i]));
-        this.scene.add(c);
-        if (evening) this.lighten(i);
+        c.coordinateSystem = this.renderer.coordinateSystem;
+        c.updateCoordinateSystem();
         c.updateMatrixWorld(true);
-        c.update(this.renderer, this.scene);
-        this.scene.remove(c);
-      });
-      u.tEnvA.value = rts[0].texture;
-      u.tEnvB.value = (rts[1] ?? rts[0]).texture;
-      u.uEnvOn.value = 1;
+        const eyes = c.children as THREE.PerspectiveCamera[];
+        eyes.forEach((k) => k.layers.enable(MIRROR_ONLY));
+        for (const [side, eye] of eyes.entries())
+          jobs.push(
+            this.chores.add(() => {
+              if (evening) this.lighten(i);
+              rt.texture.generateMipmaps = side === 5;
+              this.renderer.setRenderTarget(rt, side);
+              this.renderer.render(this.scene, eye);
+              this.renderer.setRenderTarget(null);
+            }, rts === fine ? 12 : 6),
+          );
+      }
+      // the fine ones already show the rough ones in their floors and windows
+      jobs.push(
+        this.chores.add(() => {
+          u.tEnvA.value = rts[0].texture;
+          u.tEnvB.value = (rts[1] ?? rts[0]).texture;
+          u.uEnvOn.value = 1;
+        }),
+      );
     }
+    await Promise.all(jobs);
+    if (this.disposed) return [...rough, ...fine].forEach((q) => q.dispose());
     rough.forEach((c) => c.dispose());
     this.keep.push(...fine);
     u.uEnvMax.value = Math.log2(this.cubeSize);
@@ -465,7 +516,8 @@ export class PlaceWorld {
     }
     this.post.resize(a, b, ...out);
     const m = this.spec.wall ? (this.o.small ? 1.4 : 1) : this.o.small ? 2.6 : 2;
-    this.mirrorRT?.setSize(Math.round(a / m), Math.round(b / m));
+    this.mirrorRT.setSize(Math.round(a / m), Math.round(b / m));
+    this.mirrorSoft?.setSize(a >> 1, b >> 1);
     this.streaks.size(Math.round(a / m), Math.round(b / m));
     this.veil = 0;
     (this.shared.uRes.value as THREE.Vector2).set(a, b);
@@ -497,8 +549,8 @@ export class PlaceWorld {
       t.flipY = false;
       t.minFilter = THREE.LinearFilter;
       t.generateMipmaps = false;
-      t.needsUpdate = true;
       this.textures.push(t);
+      await bring(this.renderer, this.chores, t);
       return t;
     });
     const [day, eve = day] = await Promise.all(pictures);
@@ -523,7 +575,7 @@ export class PlaceWorld {
     u.uMirrorOn.value = 0;
     const rt = this.mirrorRT;
     if (this.spec.wall) return this.wall(this.spec.wall);
-    if (!rt || this.open > 0.5) return void (this.mirrored01 = 0);
+    if (this.open > 0.5) return void (this.mirrored01 = 0);
     const z = this.pose.z;
     const floors = Object.values(this.spec.floors).filter((f) => f < z - 0.12);
     const floor = floors.length ? Math.max(...floors) : null;
@@ -577,17 +629,19 @@ export class PlaceWorld {
     const facing = glass === undefined || inSight ? 0 : THREE.MathUtils.smoothstep(-c.getWorldDirection(new THREE.Vector3()).z, 0.62, 0.82);
     const pane = this.shared.uPane.value as THREE.Vector2;
     pane.set(0, -(glass ?? 0));
-    if (!this.mirrorRT || !(inSight || facing)) return;
+    if (!(inSight || facing)) return;
+    // in the window only a breath of the room is seen, and nobody sees the points of a mirror while walking past it
+    const rt = this.mirrorSoft && (facing || !this.rest) ? this.mirrorSoft : this.mirrorRT;
     this.turnOver(inSight ? new THREE.Plane(new THREE.Vector3(0, 0, -1), -y) : new THREE.Plane(new THREE.Vector3(0, 0, 1), glass), 0.002);
     this.shared.tMirror.value = this.black;
     this.shared.uWall.value = 0;
-    this.renderer.setRenderTarget(this.mirrorRT);
+    this.renderer.setRenderTarget(rt);
     this.renderer.setClearColor(0, 1);
     this.renderer.clear();
     this.renderer.render(this.scene, this.mirrorCam);
     this.shared.uWall.value = 1;
     pane.x = facing;
-    this.shared.tMirror.value = this.mirrorRT.texture;
+    this.shared.tMirror.value = rt.texture;
   }
   /** the next picture comes softly over the one on screen now */
   dissolve() {
@@ -598,7 +652,9 @@ export class PlaceWorld {
   }
   /** draws only when something moved */
   frame(dt: number, moving: boolean) {
-    if (!this.ready || this.disposed) return false;
+    return this.ready && !this.disposed && this.draw(dt, moving);
+  }
+  private draw(dt: number, moving: boolean) {
     this.time += dt;
     // standing still, a few more pictures are added together until every edge is clean. Then nothing is drawn any more
     if (moving || this.dirty || this.veil) this.rest = 0;
@@ -646,6 +702,7 @@ export class PlaceWorld {
 
   dispose() {
     this.disposed = true;
+    this.chores.stop();
     this.renderer.domElement.removeEventListener("webglcontextlost", this.lost);
     this.scene.traverse((n) => {
       (n as THREE.Mesh).geometry?.dispose();
@@ -658,7 +715,10 @@ export class PlaceWorld {
     });
     [...this.keep, this.dark].forEach((c) => c.dispose());
     this.black.dispose();
-    this.mirrorRT?.dispose();
+    this.mirrorRT.dispose();
+    this.mirrorSoft?.dispose();
+    this.fitting.dispose();
+    this.tilePics.dispose();
     this.streaks.dispose();
     this.post.dispose();
     this.renderer.dispose();

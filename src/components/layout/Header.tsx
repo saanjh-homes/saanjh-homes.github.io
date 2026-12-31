@@ -1,5 +1,5 @@
 "use client";
-import { usePath } from "@/lib/path";
+import { openAt, usePath } from "@/lib/path";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CONTACT, NAV, SITE } from "@/data/site";
 import { ui } from "@/lib/director";
@@ -28,6 +28,8 @@ function Bar({ path }: { path: string }) {
   const [solid, setSolid] = useState(false);
   /** the tower or a walk fills the screen: the bar has no ground of its own there, or it covers the top of the building */
   const [clear, setClear] = useState(false);
+  /** on the homepage: "Choose a floor" is on the screen, so "Floors" in the menu is the place where the visitor is */
+  const [floors, setFloors] = useState(false);
   /** the panel with the places */
   const [places, setPlaces] = useState(false);
   const away = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -53,6 +55,10 @@ function Bar({ path }: { path: string }) {
       }
       return null;
     };
+    const atFloors = () => {
+      const r = document.getElementById("floors")?.getBoundingClientRect();
+      return !!r && r.top < window.innerHeight / 2 && r.bottom > window.innerHeight / 2;
+    };
     /** a phone held sideways: the words of the picture need the place of the menu, also after a link */
     const narrow = (r: DOMRect | null, y: number) => !!r && y > 12 && window.innerHeight <= 480;
     const t = ScrollTrigger.create({
@@ -62,12 +68,14 @@ function Bar({ path }: { path: string }) {
       onRefresh: (s) => {
         const r = view();
         setClear(!!r);
+        setFloors(atFloors());
         if (narrow(r, s.scroll())) show(-110);
       },
       onUpdate: (s) => {
         const y = s.scroll();
         const r = view();
         setClear(!!r);
+        setFloors(atFloors());
         if (bare()) return show(-110), void (last = y);
         // the page arrows show each part on the whole screen, without the bar over its title
         if (onStep()) return show(y > 240 ? -110 : 0), void (last = y);
@@ -115,7 +123,8 @@ function Bar({ path }: { path: string }) {
     };
   }, [open]);
 
-  const here = (href: string) => (href === path || (href !== "/" && path.startsWith(`${href}/`)) ? { "aria-current": "page" as const } : {});
+  /** a part of the homepage has no page of its own: it is open while it is on the screen */
+  const here = (href: string): { "aria-current"?: "page" | "true" | "location" } => ({ "aria-current": href === "/#floors" ? (path === "/" && floors ? "location" : undefined) : openAt(path, href) });
   return (
     <>
       <header
@@ -124,12 +133,12 @@ function Bar({ path }: { path: string }) {
         onPointerEnter={() => clearTimeout(away.current)}
         onPointerLeave={(e) => e.pointerType === "mouse" && (away.current = setTimeout(shut, 260))}
         onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && shut()}
-        onFocus={(e) => e.target.matches(":focus-visible") && slide.current(0)} className={`plain:bg-slate fixed inset-x-0 top-0 z-50 transition-[color,background-color,box-shadow] duration-500 ${dark ? "text-ink" : "text-stone"} ${ground ? "bg-slate shadow-[0_1px_0_rgb(232_229_222/0.12),0_18px_40px_-28px_rgb(10_14_20/0.9)]" : ""}`}>
+        onFocus={(e) => e.target.matches(":focus-visible") && slide.current(0)} className={`plain:bg-slate fixed inset-x-0 top-0 z-50 transition-[color,background-color,box-shadow] duration-500 ${dark ? "text-ink [--here:currentColor]" : "text-stone"} ${ground ? "bg-slate shadow-[0_1px_0_rgb(232_229_222/0.12),0_18px_40px_-28px_rgb(10_14_20/0.9)]" : ""}`}>
         {/* a breath of shade, so that the names can be read in front of a bright sky */}
         <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 -z-10 h-[150%] bg-gradient-to-b from-slate/60 via-slate/25 to-transparent transition-opacity duration-500 ${clear && solid && !ground && !dark && !open ? "opacity-100" : "opacity-0"}`} />
         <div className="shell flex h-[64px] items-center justify-between md:h-[74px]">
-          <PageLink href="/" className="flex min-h-11 items-center gap-2.5" onClick={() => setOpen(false)}>
-            <Mark />
+          <PageLink href="/" className="group flex min-h-11 items-center gap-2.5" onClick={() => setOpen(false)} {...here("/")}>
+            <Mark className="group-aria-[current]:text-(--here,var(--color-lamp))" />
             <span className="font-display text-[25px] leading-none">{SITE.name}</span>
           </PageLink>
           <nav aria-label="Main" className="hidden items-center gap-6 text-[15px] md:flex lg:gap-8">
@@ -151,7 +160,7 @@ function Bar({ path }: { path: string }) {
         <div id="menu" ref={menu} className="shell fixed inset-x-0 top-0 z-40 flex h-dvh flex-col justify-between overflow-y-auto bg-slate pb-10 pt-28 md:hidden">
           <nav aria-label="Main" className="flex flex-col gap-2">
             {[{ label: "Home", href: "/" }, ...NAV, CONTACT].map((n) => (
-              n.href ? <PageLink key={n.label} href={n.href} onClick={() => setOpen(false)} className="menu-item min-h-12 font-display text-[30px] leading-tight" {...here(n.href)}>{n.label}</PageLink> : <ExploreList key={n.label} onPick={() => setOpen(false)} item={here} />
+              n.href ? <PageLink key={n.label} href={n.href} onClick={() => setOpen(false)} className="menu-item min-h-12 font-display text-[30px] leading-tight" {...here(n.href)}>{n.label}</PageLink> : <ExploreList key={n.label} onPick={() => setOpen(false)} />
             ))}
           </nav>
           <p className="menu-item text-mist">{SITE.place}</p>

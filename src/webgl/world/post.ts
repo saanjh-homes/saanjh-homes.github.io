@@ -2,10 +2,16 @@ import * as THREE from "three";
 import type { Chores } from "./chores";
 
 const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }";
-const DOWN = /* glsl */ `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float uFirst;
-void main() { vec3 c = vec3(0.); float w = 0.; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec3 s = min(texture2D(t, vUv + vec2(x, y) * px).rgb, vec3(24.)); if (uFirst > .5) { float l = max(s.r, max(s.g, s.b)); s *= smoothstep(.9, 3.2, l) / (1. + l * .06); } float k = (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); c += s * k; w += k; } gl_FragColor = vec4(c / w, 1.); }`;
-const UP = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tBase; uniform vec2 px; uniform float uAmt;
-void main() { vec3 c = vec3(0.); float w = 0.; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { float k = (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); c += texture2D(t, vUv + vec2(x, y) * px).rgb * k; w += k; } gl_FragColor = vec4(texture2D(tBase, vUv).rgb + c / w * uAmt, 1.); }`;
+/** the soft look around a point (weights 1 2 1 in both directions). The card mixes neighbours by itself: four readings between the points give the same as nine on them */
+const SOFT = /* glsl */ `vec3 take(vec2 uv);
+vec3 soft(vec2 uv, vec2 px) { vec2 x = uv / px - .5, i = floor(x), f = x - i, a = 3. - 2. * f, b = 1. + 2. * f, p = (i - .5 + (2. - f) / a) * px, q = (i + 1.5 + f / b) * px;
+  return (take(p) * a.x * a.y + take(vec2(q.x, p.y)) * b.x * a.y + take(vec2(p.x, q.y)) * a.x * b.y + take(q) * b.x * b.y) / 16.; }`;
+const DOWN = /* glsl */ `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float uFirst; ${SOFT}
+vec3 take(vec2 uv) { vec3 s = min(texture2D(t, uv).rgb, vec3(24.)); if (uFirst > .5) { float l = max(s.r, max(s.g, s.b)); s *= smoothstep(.9, 3.2, l) / (1. + l * .06); } return s; }
+void main() { gl_FragColor = vec4(soft(vUv, px), 1.); }`;
+const UP = /* glsl */ `varying vec2 vUv; uniform sampler2D t, tBase; uniform vec2 px; uniform float uAmt; ${SOFT}
+vec3 take(vec2 uv) { return texture2D(t, uv).rgb; }
+void main() { gl_FragColor = vec4(texture2D(tBase, vUv).rgb + soft(vUv, px) * uAmt, 1.); }`;
 /** rays of the low sun: the bright sky is smeared away from the sun, only where something stands in front of it */
 const RAYS = /* glsl */ `varying vec2 vUv; uniform sampler2D t; uniform vec2 uSun; uniform float uAspect;
 void main() { vec2 d = (vUv - uSun) * .86 / 40.; vec2 p = vUv; vec3 c = vec3(0.); float k = 1., w = 0.; for (int i = 0; i < 40; i++) { p -= d; vec3 s = min(texture2D(t, clamp(p, .001, .999)).rgb, vec3(14.)); float l = dot(s, vec3(.33)); vec2 q = (p - uSun) * vec2(uAspect, 1.); c += s * smoothstep(1.1, 3.4, l) * exp(-dot(q, q) * 5.) * k; w += k; k *= .962; } gl_FragColor = vec4(c / w, 1.); }`;
@@ -92,7 +98,9 @@ export class Post {
       this.ups.push(new THREE.WebGLRenderTarget(4, 4, o));
     }
     this.rays = new THREE.WebGLRenderTarget(4, 4, o);
-    this.close = high ? [new THREE.WebGLRenderTarget(4, 4, o), new THREE.WebGLRenderTarget(4, 4, o)] : null;
+    // two numbers for each point (light, distance) are enough: half of the way to the memory and back
+    const pair = { ...o, format: THREE.RGFormat };
+    this.close = high ? [new THREE.WebGLRenderTarget(4, 4, pair), new THREE.WebGLRenderTarget(4, 4, pair)] : null;
     if (high) [this.main, this.plain].forEach((t) => (t.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType)));
     const m = (frag: string, u: Record<string, unknown>) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms: Object.fromEntries(Object.entries(u).map(([k, value]) => [k, { value }])), depthTest: false, depthWrite: false, toneMapped: false });
     this.down = m(DOWN, { t: null, px: new THREE.Vector2(), uFirst: 1 });

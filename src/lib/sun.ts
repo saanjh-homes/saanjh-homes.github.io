@@ -1,4 +1,4 @@
-/** Where the sun and the moon are, worked out from the visitor's place and time. No library needed. */
+/** Where the sun is, worked out from the visitor's place and time. No library needed. */
 const RAD = Math.PI / 180;
 const J2000 = Date.UTC(2000, 0, 1, 12);
 
@@ -16,13 +16,6 @@ export function sunAt(date: Date, lat: number, lon: number) {
   h = Math.atan2(Math.sin(h), Math.cos(h));
   const alt = Math.asin(Math.sin(lat * RAD) * Math.sin(dec) + Math.cos(lat * RAD) * Math.cos(dec) * Math.cos(h));
   return { alt: alt / RAD, rising: h < 0 };
-}
-
-/** Lit part of the Moon, 0 = new, 1 = full, and whether it is growing. */
-export function moonPhase(date: Date) {
-  const age = (((date.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % 29.530588853 + 29.530588853) % 29.530588853;
-  const p = age / 29.530588853;
-  return { lit: (1 - Math.cos(p * 2 * Math.PI)) / 2, growing: p < 0.5 };
 }
 
 /** Sunrise and sunset as local hours (0 to 24), or null in the polar day or night. */

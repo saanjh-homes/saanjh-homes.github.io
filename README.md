@@ -10,7 +10,7 @@ This is a preview. Name, texts, sizes and people are drafts, all pictures are co
 
 ## What you can do on the site
 
-- **See the tower live.** Sun, rain, snow, fog, lightning, moon and stars follow the real weather and the clock of your city. You can also choose them yourself.
+- **See the tower live.** Sun, rain, snow, fog, lightning and stars follow the real weather and the clock of your city. At night the moon is always full. You can also choose them yourself.
 - **Choose one of 40 floors.** Scroll, point at the tower or use the slider. The camera flies to the floor and the ceiling lifts off.
 - **Walk through the home.** Three ways: "Walk" follows the scroll, "Look around" follows the mouse or the finger, "From above" shows the whole floor.
 - **Compare eight interiors.** Every five floors have their own rooms, materials and light, from morning to night.
@@ -29,6 +29,12 @@ It works on phone, tablet and computer. Without 3D graphics, or with "reduce mot
 | **Stone**, floors 21 to 25 | **Horizon**, floors 26 to 30 | **Sky**, floors 31 to 35 | **Crown**, floors 36 to 40 |
 
 ## What is new
+
+**31 December 2026**
+- The open page is marked golden in the menu, in the panel "Explore", in the menu of the phone and in the footer.
+- At night the moon is always full, on the homepage, behind the homes and on the still pictures of the tower.
+- Gym and parking get everything ready before the walk begins, and the step garden loads its pictures one after the other, so the walks run without stops.
+- The small tower that followed the mouse is gone.
 
 **30 December 2026**
 - The walk up the step garden has all its pictures, wide ones and upright ones for phones.
@@ -135,14 +141,14 @@ src/components/tower the 3D tower of these pages
 src/components/world the 3D layer behind the homepage, the control for time of day and weather
 src/components/ui    small parts: loader, way of the sun, row of choices, weather icons, text animation
 src/data             names, texts, floors, rooms, places outside, cars: change words here
-src/lib              sun and moon times, weather, scroll, the scene director
+src/lib              sun times, weather, scroll, the scene director
 src/lib/tour.ts      time of day and way of exploring in the 3D home
 src/lib/journey.ts   which section of the homepage uses the 3D layer now
 src/webgl/tower      the 3D tower drawn from code
 src/webgl            the living view, with its shaders
 src/webgl/places     the walks through parking, gym and step garden
 src/webgl/world      the 3D home, the flights
-public/scene         one picture for each light, two data maps, moon
+public/scene         one picture for each light, two data maps, the full moon
 public/world         the 3D home: rooms (GLB), light, materials, views, places, flight pictures
 public/models        the five cars (GLB) and their ground shadows
 public/img           room, floor and car pictures as AVIF in four widths, `img/grounds` the four slides of the park, `img/model` pictures that stand in until a 3D model has loaded
@@ -195,6 +201,7 @@ The homes are real 3D models, not a set of pictures. You can stand anywhere in t
 - **Eight homes.** `HomeSlider.tsx` holds the screen (ScrollTrigger `homes`) until every home was shown. `EACH` = scroll for one home, `REST` = seconds each one stands still. Screens lower than 560 px get a usual slider.
 - **Arrow buttons.** `PageArrows.tsx` stands on every page, `lib/parts.ts` finds the next part: the top of each section, and inside a held section the places named in `data-stops`. In the 3D home the arrows go from room to room.
 - **Menu bar.** `Header.tsx` hides it while a part with `data-bare` is at the top of the screen (`bare` in `Window.tsx`). Over parts with `data-clear` (tower, park, walks) it has no ground, so it never covers the top of the building.
+- **The open page** is marked golden in the menu bar, in the panel "Explore" ("You are here"), in the menu of the phone and in the footer. `openAt()` in `lib/path.ts` decides it, the look stands in `globals.css` (`[aria-current]`). "Floors" is marked while "Choose a floor" is on the screen.
 - **Loader of the first flight.** `FlightLoader.tsx`: a small bar with percent in "Choose a floor" until the first flight is ready. Later floors are ready before the click.
 - **Last section.** `WalkHome.tsx`: only the great room and the balcony, also in its choice of places. The other rooms are on `/residence`.
 - **Weak devices.** Phones and computers with little memory get smaller pictures. If a device is slow, the picture gets a little smaller while the camera moves and sharp again when it stands. Without 3D graphics the site shows finished pictures of the rooms and places.
@@ -216,7 +223,7 @@ Measure again: `npm run build`, `npx next start -p 3200`, then `npx lighthouse h
 - [ ] The three builders on "About us" are real people. Now they are placeholders: "Lorem ipsum" names and drawn figures. Words in `src/data/builders.ts`, photos in `v3/renders/pictures/builders` (upright, 4:5), then `node pictures.mjs builders`.
 - [ ] The forms are connected (`REQUEST_WEBHOOK_URL`) and the weather has its key (`OPENWEATHER_API_KEY`).
 - [ ] The real web address is set (`NEXT_PUBLIC_SITE_URL`).
-- [ ] `public/scene/moon.webp` is replaced with the NASA CGI Moon Kit map, with its credit. The source of the present map does not name its author.
+- [ ] Credit of the Moon: `public/scene/moon-full.webp`, the night view of the lake and the night picture of the tower are made from the map `v3/website-tools/world/moon_nasa_lro.jpg`, whose source does not name its author. Replace it with the NASA CGI Moon Kit map, run `world/full_moon.py`, `world/flight.py`, `world/moon_still.py`, and add its credit.
 - [ ] The site was tested on real phones and in Safari.
 
 No prices are shown on the site. "Contact us for pricing" opens the form. Weather data comes from Open-Meteo and OpenWeather, the credit is in the footer.
